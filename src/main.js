@@ -529,7 +529,9 @@ function setDestination(rm) {
   $('#navbar').hidden = false;
   updateNav(0, true);
   closeOverlays();
-  toast('Follow the red dots to ' + roomTitle(rm));
+  // updateNav clears the route (and says "You made it") if you are already in the room
+  if (navDest) toast('Follow the red dots to ' + roomTitle(rm));
+  else toast("You're already in " + roomTitle(rm));
 }
 function clearNav() {
   navDest = null;
@@ -972,6 +974,8 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (typing() || !running) return;
+  // leave browser shortcuts (Ctrl/Cmd+F, Ctrl/Cmd+C, Alt+...) to the browser
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.code;
   if (k === 'Space') {
     e.preventDefault();
