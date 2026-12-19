@@ -529,7 +529,9 @@ function setDestination(rm) {
   $('#navbar').hidden = false;
   updateNav(0, true);
   closeOverlays();
-  toast('Follow the red dots to ' + roomTitle(rm));
+  // updateNav clears the route (and says "You made it") if you are already in the room
+  if (navDest) toast('Follow the red dots to ' + roomTitle(rm));
+  else toast("You're already in " + roomTitle(rm));
 }
 function clearNav() {
   navDest = null;
@@ -810,16 +812,33 @@ function drawBigMap() {
     ptrs.delete(e.pointerId);
     if (ptrs.size < 2) pinch = 0;
   };
-  bm.addEventListener('pointerup', up);
-  bm.addEventListener('pointercancel', up);
-  bm.addEventListener('click', (e) => {
-    if (moved > 6) return;
-    const [x, z] = mapToWorld(e);
-    const rm = roomAtMap(info, mapLv, x, z);
-    if (rm) setDestination(rm);
+  bm.addEventListener('pointerup', (e) => {
+    const single = ptrs.size === 1 && ptrs.has(e.pointerId);
+    up(e);
+    if (single) tapped(e);
   });
-  bm.addEventListener('dblclick', (e) => {
+  bm.addEventListener('pointercancel', up);
+  // A single click sets directions, which also closes the map, so it waits a moment: a second
+  // click or tap in that time is a double-click and jumps there instead. This listens for the
+  // pointer being released rather than for click/dblclick, which phones can delay or swallow.
+  let clickTimer = 0;
+  const tapped = (e) => {
+    if (moved > 6 || e.button > 0) return;
     const [x, z] = mapToWorld(e);
+    if (clickTimer) {
+      clearTimeout(clickTimer);
+      clickTimer = 0;
+      jumpTo(x, z);
+      return;
+    }
+    clickTimer = setTimeout(() => {
+      clickTimer = 0;
+      if (!$('#mapov').classList.contains('on')) return;
+      const rm = roomAtMap(info, mapLv, x, z);
+      if (rm) setDestination(rm);
+    }, 350);
+  };
+  const jumpTo = (x, z) => {
     const rm = roomAtMap(info, mapLv, x, z);
     if (rm) {
       teleportToRoom(rm);
@@ -828,7 +847,7 @@ function drawBigMap() {
       teleport([x, mapLv && info.blockAt(x, z) ? LEVEL_H : 0, z]);
       closeOverlays();
     }
-  });
+  };
 }
 $$('#mapfloor button').forEach((b) =>
   b.addEventListener('click', () => {
@@ -972,6 +991,8 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (typing() || !running) return;
+  // leave browser shortcuts (Ctrl/Cmd+F, Ctrl/Cmd+C, Alt+...) to the browser
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.code;
   if (k === 'Space') {
     e.preventDefault();
