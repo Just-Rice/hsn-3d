@@ -25,7 +25,7 @@ import { store } from './store.js';
 import { $, $$, answer, isTouch, murmur, say, wake } from './ui.js';
 import { allLit, cap, countLine, finishedWing, floorWord, isStair, kind, lit, litCount, onLights, setAllLights, setLight, spoken, title, words } from './rooms.js';
 import { iso, worldToPlan } from './lantern.js';
-import { book, closeBook, drawMap, openBook } from './book.js';
+import { book, closeBook, openBook } from './book.js';
 import { powerOut, progress, ready } from './start.js';
 
 const hot = window.claude?.hot;
@@ -390,7 +390,7 @@ function enterRoom(rm, silent) {
     return say(`${wing.say} is on`, `${n} You can see it from ${at.lot ? 'the parking lot' : 'out in the snow'} now.`, { actions: [['Step outside and look', () => admire(at)], ['Stay a while']], ms: 14000 });
   }
   if (silent) return;
-  if (arrived) return say(title(rm), dark ? `Here it is. That makes ${words(litCount())}.` : 'Here it is. You’d left the light on.');
+  if (arrived) return say(title(rm), dark ? `Here it is. ${rm.label ? (litCount() === 1 ? 'Your first light, and it stays on.' : `That makes ${words(litCount())}.`) : 'The light’s on.'}` : 'Here it is. You’d left the light on.');
   if (dark && rm.label) return murmur(title(rm), litCount() === 1 ? 'That’s your first light. It stays on.' : `${countLine()}.`);
   murmur(title(rm), roomLine(rm));
 }

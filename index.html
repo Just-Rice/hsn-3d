@@ -103,7 +103,7 @@
   .sw button[aria-pressed="true"] { border-color: var(--lit); box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--lit); }
   .sw input[type="color"] { width: 40px; height: 34px; border: 0; background: none; padding: 0; cursor: pointer; }
 
-  #start { position: fixed; inset: 0; z-index: 8; background: var(--dusk); display: grid; grid-template-rows: auto 1fr auto; padding: calc(var(--s4) + var(--safe-t)) var(--s4) calc(var(--s4) + var(--safe-b)); gap: var(--s3); opacity: 0; visibility: hidden; transition: opacity 1.4s, visibility 0s 1.4s; }
+  #start { position: fixed; inset: 0; z-index: 8; overflow: auto; background: var(--dusk); display: grid; grid-template-rows: auto 1fr auto; padding: calc(var(--s4) + var(--safe-t)) var(--s4) calc(var(--s4) + var(--safe-b)); gap: var(--s3); opacity: 0; visibility: hidden; transition: opacity 1.4s, visibility 0s 1.4s; }
   #start.on { opacity: 1; visibility: visible; transition: none; }
   #start h1 { font-size: clamp(34px, 5.4vw, 64px); line-height: 1.05; }
   #start .lede { font-size: 19px; margin: var(--s1) 0 0; max-width: 46ch; }
@@ -147,7 +147,12 @@
   @media (max-height: 480px) {
     #start .lede, #startfoot .keys { display: none; }
     #startnote { min-height: 0; }
+    #start { padding-top: var(--s3); padding-bottom: var(--s3); gap: var(--s1); }
+    #start h1 { font-size: 28px; }
     .touch #cap { padding-top: calc(66px + var(--safe-t)); }
+    #mapfoot { min-height: 0; flex-wrap: nowrap; }
+    #mapfloor { width: auto; }
+    #mapnote .line { display: none; }
   }
   @media (prefers-reduced-motion: reduce) { #cap, #cap.on, #start, #tools, #loadbar i { transition: none; } }
 </style>
