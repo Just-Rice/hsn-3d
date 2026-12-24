@@ -1,19 +1,14 @@
 // 2D maps, drawn north-up. World +X is north and +Z is east, so a world point (x, z) sits at
 // map coordinates (u, v) = (z, -x) in meters. Two pre-rendered layers: the whole campus at a
-// low resolution, and each floor of the building at a higher one. Both the rotating minimap and
-// the full map overlay draw them through a canvas transform in meters.
+// low resolution, and each floor of the building at a higher one. The Outside sheet of the map
+// draws them through a canvas transform in meters. (Indoors the map is the lantern, lantern.js.)
 import { inRect } from './geo.js';
 
 const SITE = { x0: -200, x1: 545, z0: -345, z1: 390, ppm: 2 };
 const BLD = { x0: -4, x1: 238, z0: -6, z1: 192, ppm: 6 };
-const TYPE_COL = {
-  class: '#e9dcc0', lab: '#d6e3e8', art: '#ead7c9', music: '#d9d7ee', lecture: '#e6c9c9', office: '#e2d8cc',
-  media: '#c8dcea', theatre: '#caa3aa', dining: '#f0e2b8', kitchen: '#e2c4b8', lav: '#d4e6ea', locker: '#d2dfd6',
-  pool: '#a9d8e6', gym: '#e6c89a', weights: '#c9c9c9', storage: '#d3d0ca', stair: '#aebbd6',
-};
+const ROOM_COL = '#eef1fc', STAIR_COL = '#c3cae6';
 // map-space (u = z, v = -x) extents of the campus layer, in meters
 export const MAP_BOUNDS = { u0: SITE.z0, u1: SITE.z1, v0: -SITE.x1, v1: -SITE.x0 };
-export const BUILDING_VIEW = { u0: BLD.z0, u1: BLD.z1, v0: -BLD.x1, v1: -BLD.x0 };
 
 // canvas for a world rect, with its ctx transformed to map meters
 function layer(L) {
@@ -84,10 +79,13 @@ export function renderMaps(info, ext) {
       }
     }
   }
+  // everything outside is under snow; paths and lots still show through
+  g.fillStyle = 'rgba(222,227,246,0.8)';
+  g.fillRect(SITE.z0, -SITE.x1, SITE.z1 - SITE.z0, SITE.x1 - SITE.x0);
   // building footprint, so the campus view shows the school when zoomed out
-  g.fillStyle = '#cfc7b6';
+  g.fillStyle = '#a9b1d6';
   for (const b of info.blockRects) fillW(g, b.r);
-  g.fillStyle = '#7fae5c';
+  g.fillStyle = '#dfe4f7';
   fillW(g, info.courtyard);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -95,11 +93,11 @@ export function renderMaps(info, ext) {
     g.save();
     g.translate(s.at[1], -s.at[0]);
     if (s.rot) g.rotate(s.rot);
-    g.font = `bold ${s.size || 7}px system-ui, sans-serif`;
+    g.font = `${s.size || 7}px Marcellus, Georgia, serif`;
     g.lineWidth = 1.6;
-    g.strokeStyle = 'rgba(0,0,0,0.35)';
+    g.strokeStyle = 'rgba(238,241,252,0.85)';
     g.strokeText(s.text, 0, 0);
-    g.fillStyle = s.color;
+    g.fillStyle = '#1a1f3d';
     g.fillText(s.text, 0, 0);
     g.restore();
   }
@@ -108,17 +106,17 @@ export function renderMaps(info, ext) {
   const floors = [];
   for (let lv = 0; lv < 2; lv++) {
     const [c, f] = layer(BLD);
-    f.fillStyle = lv === 0 ? '#cfc7b6' : 'rgba(150,146,138,0.9)';
+    f.fillStyle = lv === 0 ? '#a9b1d6' : 'rgba(127,138,184,0.9)';
     for (const b of info.blockRects) fillW(f, b.r);
     if (lv === 1) {
-      f.fillStyle = '#cfc7b6';
+      f.fillStyle = '#a9b1d6';
       for (const r of info.level1Rects) fillW(f, r);
     }
-    f.fillStyle = '#7fae5c';
+    f.fillStyle = '#dfe4f7';
     fillW(f, info.courtyard);
     for (const rm of info.rooms) {
       if (rm.level !== lv) continue;
-      f.fillStyle = TYPE_COL[rm.type] || '#ddd';
+      f.fillStyle = rm.type === 'stair' ? STAIR_COL : ROOM_COL;
       fillW(f, rm.R);
       if (rm.type === 'stair') {
         f.save();
@@ -137,11 +135,11 @@ export function renderMaps(info, ext) {
       }
     }
     if (lv === 0) {
-      f.fillStyle = '#4fb3d4';
+      f.fillStyle = '#9fb6ee';
       fillW(f, info.poolPit);
     }
     // walls: [axis, c, p, q]; axis 'z' is the plane z = c spanning x in [p, q]
-    f.strokeStyle = '#3a3530';
+    f.strokeStyle = '#5c69a3';
     f.lineWidth = 0.3;
     f.lineCap = 'square';
     f.beginPath();
@@ -162,10 +160,10 @@ export function renderMaps(info, ext) {
       let text = '', fs = 0;
       for (const cand of cands) {
         fs = rm.big ? 2.4 : 1.8;
-        f.font = `bold ${fs}px system-ui, sans-serif`;
+        f.font = `${fs}px Marcellus, Georgia, serif`;
         while (fs > 1.1 && f.measureText(cand).width > span - 0.4) {
           fs -= 0.1;
-          f.font = `bold ${fs}px system-ui, sans-serif`;
+          f.font = `${fs}px Marcellus, Georgia, serif`;
         }
         if (f.measureText(cand).width <= span + 0.6) { text = cand; break; }
       }
@@ -173,12 +171,12 @@ export function renderMaps(info, ext) {
       f.save();
       f.translate(rm.cz, -rm.cx);
       if (vertical) f.rotate(-Math.PI / 2);
-      f.fillStyle = '#2b2620';
+      f.fillStyle = '#1a1f3d';
       f.fillText(text, 0, 0);
       f.restore();
     }
     if (lv === 0) {
-      f.font = 'bold 2.6px system-ui, sans-serif';
+      f.font = '2.6px Marcellus, Georgia, serif';
       f.fillStyle = '#1f3f8f';
       const cy = info.courtyard;
       f.fillText('COURTYARD', (cy[1] + cy[3]) / 2, -(cy[0] + cy[2]) / 2);
@@ -187,7 +185,7 @@ export function renderMaps(info, ext) {
         f.save();
         f.translate((mh.R[1] + mh.R[3]) / 2, -(mh.R[0] * 0.3 + mh.R[2] * 0.7));
         f.rotate(-Math.PI / 2);
-        f.fillStyle = '#5a3d24';
+        f.fillStyle = '#1a1f3d';
         f.fillText('MAIN HALL', 0, 0);
         f.restore();
       }
@@ -204,69 +202,9 @@ export function drawLayers(ctx, maps, lv) {
   ctx.drawImage(maps.floors[lv], BLD.z0, -BLD.x1, BLD.z1 - BLD.z0, BLD.x1 - BLD.x0);
 }
 
-// Rotating circular minimap; the camera heading points up.
-export function drawMinimap(ctx, size, maps, px, pz, camYaw, playerYaw, path, lv, dest) {
-  const r = size / 2;
-  const zoom = size / 38; // px per meter: about 19 m radius
-  const rot = camYaw + Math.PI / 2;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, size, size);
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(r, r, r - 2, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.fillStyle = '#6f9a50';
-  ctx.fillRect(0, 0, size, size);
-  ctx.translate(r, r);
-  ctx.rotate(rot);
-  ctx.scale(zoom, zoom);
-  ctx.translate(-pz, px);
-  drawLayers(ctx, maps, lv);
-  if (path) drawPath(ctx, path, lv, 0.6);
-  if (dest) {
-    ctx.fillStyle = '#ff3b6b';
-    ctx.beginPath();
-    ctx.arc(dest.z, -dest.x, 1.3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-  // player arrow (screen space, relative to the camera heading)
-  ctx.save();
-  ctx.translate(r, r);
-  ctx.rotate(camYaw - playerYaw);
-  ctx.fillStyle = '#ffd23f';
-  ctx.strokeStyle = '#1a1a1a';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, -9);
-  ctx.lineTo(7, 7);
-  ctx.lineTo(0, 3);
-  ctx.lineTo(-7, 7);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-  // north marker rides the rim and stays upright
-  const nx = r + Math.sin(rot) * (r - 12), ny = r - Math.cos(rot) * (r - 12);
-  ctx.fillStyle = 'rgba(10,16,32,0.8)';
-  ctx.beginPath();
-  ctx.arc(nx, ny, 8.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 11px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('N', nx, ny + 0.5);
-  ctx.beginPath();
-  ctx.arc(r, r, r - 2, 0, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-}
-
 // route polyline, in map meters
 export function drawPath(ctx, path, lv, w = 0.6) {
-  ctx.strokeStyle = '#ff3b6b';
+  ctx.strokeStyle = '#e8892b';
   ctx.lineWidth = w;
   ctx.lineCap = 'round';
   ctx.setLineDash([w * 2, w * 1.5]);

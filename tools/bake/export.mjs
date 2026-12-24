@@ -34,7 +34,7 @@ if (process.env.THREE_DIR) {
 }
 page.on('pageerror', (e) => console.error('page error:', e.message));
 await page.goto(url);
-await page.waitForFunction(() => !document.querySelector('#go').disabled, null, { timeout: 300000 });
+await page.waitForSelector('#go', { timeout: 300000 });
 const res = await page.evaluate(`(${fs.readFileSync(path.join(root, 'tools/bake/export-scene.js'), 'utf8')})()`);
 fs.writeFileSync(path.join(out, 'scene.bin'), Buffer.from(res.bin, 'base64'));
 fs.writeFileSync(path.join(out, 'scene.json'), JSON.stringify(res.meta));

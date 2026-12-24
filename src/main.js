@@ -5,9 +5,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { Sky } from 'three/addons/objects/Sky.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { makeTextures, loadPhotoTextures } from './textures.js';
 import { makeMaterials } from './materials.js';
 import { CollisionWorld } from './physics.js';
@@ -18,30 +16,18 @@ import { Character, Player, FollowCamera, DEFAULT_LOOK } from './player.js';
 import { NavGrid } from './nav.js';
 import { Balls } from './balls.js';
 import { loadLightmaps } from './lightmap.js';
-import { renderMaps, drawMinimap, drawPath, drawLayers, roomAtMap, BUILDING_VIEW, MAP_BOUNDS } from './map.js';
+import { renderMaps, drawPath, drawLayers, roomAtMap, MAP_BOUNDS } from './map.js';
 import { inRect } from './geo.js';
 import { LEVEL_H, wx, wz, hy, STAGE, MAIN_HALL_Y } from './layout.js';
+import { Lights } from './lights.js';
+import { DUSK, duskSky, snowfall } from './dusk.js';
+import { store } from './store.js';
+import { $, $$, answer, isTouch, murmur, say, wake } from './ui.js';
+import { allLit, cap, countLine, finishedWing, floorWord, isStair, kind, lit, litCount, onLights, setAllLights, setLight, spoken, title, words } from './rooms.js';
+import { iso, worldToPlan } from './lantern.js';
+import { book, closeBook, drawMap, openBook } from './book.js';
+import { powerOut, progress, ready } from './start.js';
 
-const $ = (s) => document.querySelector(s);
-const $$ = (s) => [...document.querySelectorAll(s)];
-const store = {
-  get(k, d) {
-    try {
-      const v = localStorage.getItem('wwpn3d:' + k);
-      return v ? JSON.parse(v) : d;
-    } catch {
-      return d;
-    }
-  },
-  set(k, v) {
-    try {
-      localStorage.setItem('wwpn3d:' + k, JSON.stringify(v));
-    } catch {
-      /* storage unavailable */
-    }
-  },
-};
-const isTouch = matchMedia('(pointer: coarse)').matches;
 const hot = window.claude?.hot;
 
 // ------------------------------------------------------------------ renderer + scene
@@ -59,55 +45,31 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.92;
+renderer.toneMappingExposure = 0.8;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
+canvas.addEventListener('webglcontextlost', () => powerOut('lost'));
+
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.15, 1800);
-const FOG = new THREE.Color('#c6d4df');
-const airFog = new THREE.FogExp2(FOG, 0.0011);
+const airFog = new THREE.FogExp2(DUSK.fog, 0.0026);
 const waterFog = new THREE.FogExp2(0x2a8fb0, 0.16);
 scene.fog = airFog;
 
-// sun from the south-southeast, about 50 degrees up (world +X is north, +Z is east)
-const sunDir = new THREE.Vector3(-0.5, 0.78, 0.38).normalize();
+// the last of the daylight comes from the south-southeast, about 48 degrees up
+// (world +X is north, +Z is east)
+const sunDir = new THREE.Vector3(-0.53286, 0.74301, 0.40497).normalize();
 
-// physically based sky; its output is scaled down to sit with the scene's light levels
-function makeSky(scale) {
-  const sky = new Sky();
-  sky.scale.setScalar(scale);
-  const u = sky.material.uniforms;
-  u.turbidity.value = 3.2;
-  u.rayleigh.value = 1.05;
-  u.mieCoefficient.value = 0.0045;
-  u.mieDirectionalG.value = 0.82;
-  u.sunPosition.value.copy(sunDir);
-  sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'gl_FragColor = vec4( retColor * 0.62, 1.0 );');
-  return sky;
-}
-const sky = makeSky(1000);
-sky.material.depthWrite = false;
-sky.renderOrder = -1;
-sky.frustumCulled = false;
-scene.add(sky);
-
-// image-based lighting: the sky (with a grass-colored ground) outdoors, a neutral room indoors
+// the dusk sky is the backdrop and lights the outdoors; a neutral room lights the indoors
 const pmrem = new THREE.PMREMGenerator(renderer);
-let skyEnv = (() => {
-  const s = new THREE.Scene();
-  s.add(makeSky(100));
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.11, 0.11, 0.1) }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -2;
-  s.add(ground);
-  return pmrem.fromScene(s, 0.02).texture;
-})();
+scene.background = duskSky();
+const skyEnv = pmrem.fromEquirectangular(scene.background).texture;
 const roomEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environment = skyEnv;
 
-const hemi = new THREE.HemisphereLight(0xdfe9ff, 0x8a7f6c, 0.35);
-const HEMI_OUT = [new THREE.Color(0xdfe9ff), new THREE.Color(0x8a7f6c)];
+const hemi = new THREE.HemisphereLight(DUSK.sky, DUSK.ground, DUSK.hemi);
+const HEMI_OUT = [new THREE.Color(DUSK.sky), new THREE.Color(DUSK.ground)];
 const HEMI_IN = [new THREE.Color(0xf4f1ea), new THREE.Color(0xa7a6a2)];
 // Ceiling fixtures near the player get real point lights (a small pool that follows you),
 // so hallways and rooms have pools of light instead of flat ambient.
@@ -159,46 +121,12 @@ function updateBulbs(dt, p, indoor) {
   }
 }
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff1dc, 3.1);
+const sun = new THREE.DirectionalLight(DUSK.sun, DUSK.sunPower);
 sun.shadow.bias = -0.0003;
 scene.add(sun, sun.target);
 // light-space axes, for snapping the shadow camera to whole texels (no shimmering)
-const sunRight = new THREE.Vector3(), sunUp = new THREE.Vector3();
-function setSunDir(v) {
-  sunDir.copy(v).normalize();
-  sunRight.crossVectors(new THREE.Vector3(0, 1, 0), sunDir).normalize();
-  sunUp.crossVectors(sunDir, sunRight).normalize();
-  sky.material.uniforms.sunPosition.value.copy(sunDir);
-}
-setSunDir(sunDir);
-// Photographed sky (Poly Haven HDRI, CC0, see assets/sky): its sun direction and haze color
-// are read before the world is built; the background and lighting stream in afterwards.
-let outdoorEnvIntensity = 1.0;
-async function loadSky() {
-  let meta;
-  try {
-    meta = await (await fetch('assets/sky/sky.json')).json();
-  } catch {
-    return;
-  }
-  setSunDir(new THREE.Vector3().fromArray(meta.sunDir));
-  airFog.color.set(meta.fog);
-  new THREE.TextureLoader().loadAsync('assets/sky/sky_bg.jpg').then((t) => {
-    t.mapping = THREE.EquirectangularReflectionMapping;
-    t.colorSpace = THREE.SRGBColorSpace;
-    scene.background = t;
-    scene.backgroundIntensity = 1.15;
-    sky.visible = false;
-  }).catch(() => {});
-  new RGBELoader().loadAsync('assets/sky/sky_env.hdr').then((t) => {
-    t.mapping = THREE.EquirectangularReflectionMapping;
-    const env = pmrem.fromEquirectangular(t).texture;
-    t.dispose();
-    if (scene.environment === skyEnv) scene.environment = env;
-    skyEnv = env;
-    outdoorEnvIntensity = meta.envIntensity;
-  }).catch(() => {});
-}
+const sunRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), sunDir).normalize();
+const sunUp = new THREE.Vector3().crossVectors(sunDir, sunRight).normalize();
 const shadowCenter = new THREE.Vector3();
 let shadowHalf = 0, bldgShadow = null;
 
@@ -269,49 +197,32 @@ function applyQuality() {
   }
   shadowHalf = 0;
   setupBulbs();
+  lights?.setDarkness(quality === 'low');
   scene.traverse((o) => o.material && (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true)));
   setupPost();
 }
 
-// ------------------------------------------------------------------ UI helpers
-let toastTimer = 0;
-function toast(msg, ms = 2600) {
-  const t = $('#toast');
-  t.textContent = msg;
-  t.classList.add('on');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('on'), ms);
-}
-const progress = (pct, msg) => {
-  $('#loadbar i').style.width = pct + '%';
-  $('#loadmsg').textContent = msg;
-  return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-};
-
 // ------------------------------------------------------------------ build the world
-let info, ext, nav, maps, world, player, character, cam, balls;
+let info, ext, nav, maps, world, player, character, cam, balls, lights, snow;
 let baked = null; // lightmap manifest once the baked lighting has loaded
 let texturesReady = Promise.resolve(0);
 let running = false;
 
 async function build() {
-  await loadSky();
-  await progress(5, 'Mixing brick and paint…');
+  await progress(5);
   const T = makeTextures();
   for (const t of Object.values(T)) t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const M = makeMaterials(T);
   // photo-scanned textures stream in and replace the procedural ones
   texturesReady = loadPhotoTextures(T).catch(() => 0);
   world = new CollisionWorld();
-  await progress(20, 'Raising walls from the floor plans…');
+  await progress(20);
   info = buildBuilding(scene, world, T, M);
-  await progress(45, 'Setting out desks, lockers and seats…');
+  await progress(45);
   buildFurniture(scene, world, info, T, M);
-  await progress(62, 'Paving the lots and lining the fields…');
+  await progress(62);
   ext = buildExterior(scene, world, info, T, M);
-  loadCars(scene, ext).catch((e) => console.warn('car models unavailable', e));
-  loadTrees(scene, ext).catch((e) => console.warn('tree sprites unavailable', e));
-  await progress(78, 'Mapping hallways and stairwells…');
+  await progress(78);
   nav = new NavGrid(world, info);
   maps = renderMaps(info, ext);
   // a fixed shadow frustum that covers the whole building, used while indoors
@@ -327,10 +238,11 @@ async function build() {
     const mid = new THREE.Vector3().addScaledVector(sunRight, (r0 + r1) / 2).addScaledVector(sunUp, (u0 + u1) / 2);
     bldgShadow = { center: mid, half: Math.max(r1 - r0, u1 - u0) / 2 + 2 };
   }
-  await progress(92, 'Getting you ready for first period…');
+  await progress(92);
   const look = { ...DEFAULT_LOOK, ...store.get('look', {}) };
   character = new Character(look);
   scene.add(character.group);
+  for (const k in character.mats) character.mats[k].userData.snow = 0.4; // a dusting on the hair and shoulders
   world.waters = [{ r: info.poolPit, y: -0.22 }];
   player = new Player(world, character);
   cam = new FollowCamera(camera, world);
@@ -350,7 +262,18 @@ async function build() {
     }
     balls.add('soccer', ext.spawn[0] - 0.3, 0.05, ext.spawn[1] - 2.5); // on the walk, between the canopy's columns
   }
-  initPathViz();
+  initBeacon();
+  // every surface learns to go dark with its room, and the outdoors to hold snow
+  lights = new Lights(info, (i) => lit.has(i));
+  onLights(() => lights.lightsChanged());
+  lights.patch(M.extGlass, 'window');
+  lights.patch(M.light);
+  lights.patchAll(scene);
+  const dress = () => lights.patchAll(scene);
+  loadCars(scene, ext).then(dress).catch((e) => console.warn('car models unavailable', e));
+  loadTrees(scene, ext).then(dress).catch((e) => console.warn('tree sprites unavailable', e));
+  snow = snowfall(lights.uniforms, quality === 'low' ? 2200 : 4000);
+  scene.add(snow);
   applyQuality();
   // baked lighting loads in the background; the game starts with real-time lighting
   loadLightmaps(info.lightmap, info.lightmapped).then((man) => {
@@ -358,7 +281,7 @@ async function build() {
     baked = man;
     applyQuality();
   });
-  await progress(100, 'Ready.');
+  await progress(100);
 }
 
 // ------------------------------------------------------------------ places
@@ -400,7 +323,7 @@ function teleport(p, yaw = null) {
   indoorK = info.blockAt(p[0], p[2]) && !inRect(info.courtyard, p[0], p[2]) ? 1 : 0;
   if (yaw !== null) cam.yaw = yaw;
   cam.curDist = cam.dist; // the camera's wall check pulls it in right away if needed
-  locate();
+  locate({ silent: true });
 }
 
 // a walkable spot just inside the room's main door (room centers are often full of desks)
@@ -421,123 +344,174 @@ function teleportToRoom(rm) {
   teleport([x, rm.level ? LEVEL_H : 0, z], yaw);
 }
 
-// ------------------------------------------------------------------ location readout + visits
-const visited = new Set(store.get('visited', []));
-const numbered = () => info.rooms.filter((r) => r.label && r.type !== 'stair');
-let lastWhere = '';
-function locate() {
-  const { x, z } = player.pos;
-  const y = player.pos.y;
+// ------------------------------------------------------------------ where you are
+let here = { key: '', room: null };
+const inBuilding = (x, z) => !!info.blockAt(x, z) && !inRect(info.courtyard, x, z);
+// { key, room, name, line, at }: `at` finishes the sentence "You were … a second ago"
+function whereIs() {
+  const { x, y, z } = player.pos;
   const lv = player.level;
-  const inside = !!info.blockAt(x, z) && !inRect(info.courtyard, x, z);
-  let where = '', sub = '', floor = '';
-  const stair = info.stairs.find((s) => inRect(s.R, x, z));
-  if (stair && inside && y > 0.3 && y < LEVEL_H - 0.3) {
-    where = 'Stairwell';
-    floor = 'Between floors';
-  } else if (inside) {
-    floor = lv ? '2nd floor' : '1st floor';
-    const rm = info.rooms.find((r) => r.level === lv && inRect(r.R, x, z));
-    if (rm) {
-      where = rm.type === 'stair' ? 'Stairwell' : rm.label && !rm.big && /\d/.test(rm.label) ? 'Room ' + rm.label : rm.name;
-      sub = (abbr(rm) ? abbr(rm) + ' · ' : '') + ({ class: 'Classroom', lab: 'Lab classroom', art: 'Art room', music: 'Music room', lecture: 'Tiered lecture hall', office: 'Office', lav: 'Restroom', locker: 'Locker room', storage: 'Storage', kitchen: 'Kitchen', gym: 'Gymnasium', pool: 'Natatorium', theatre: 'Auditorium', dining: 'Cafeteria', media: 'Library', weights: 'Weight room' }[rm.type] || '');
-      if (rm.label && rm.type !== 'stair') {
-        const key = rm.level + ':' + rm.label;
-        if (!visited.has(key)) {
-          visited.add(key);
-          store.set('visited', [...visited]);
-          if (rm.big) toast('Welcome to the ' + rm.name);
-        }
-      }
-    } else {
-      const zn = info.zones.find((zz) => zz.level === lv && inRect(zz.R, x, z));
-      where = zn ? zn.name : info.blockAt(x, z).name + ' Hallway';
-    }
-  } else {
-    floor = 'Outside';
-    where = inRect(info.courtyard, x, z) ? 'Courtyard' : ext.areaAt(x, z);
+  if (!inBuilding(x, z)) {
+    const yard = inRect(info.courtyard, x, z);
+    const name = yard ? 'Courtyard' : ext.areaAt(x, z);
+    return { key: name, room: null, name, line: '', at: yard ? 'in the courtyard' : `outside, by the ${name},` };
   }
-  const total = numbered().length;
-  const html = `<div class="where">${where}</div><div class="sub"><span class="pill">${floor}</span>${sub ? `<span>${sub}</span>` : ''}<span class="count">${visited.size}/${total} rooms visited</span></div>`;
-  if (html !== lastWhere) {
-    $('#loc').innerHTML = html;
-    lastWhere = html;
+  if (info.stairs.some((s) => inRect(s.R, x, z)) && y > 0.3 && y < LEVEL_H - 0.3) return { key: 'stairs', room: null, name: 'Stairwell', line: '', at: 'on the stairs' };
+  const rm = info.rooms.find((r) => r.level === lv && inRect(r.R, x, z));
+  if (rm) return { key: 'room' + rm.idx, room: isStair(rm) ? null : rm, name: title(rm), line: isStair(rm) ? '' : roomLine(rm), at: isStair(rm) ? 'by the stairs' : `in ${spoken(rm)}` };
+  const zone = info.zones.find((q) => q.level === lv && inRect(q.R, x, z))?.name || info.blockAt(x, z).name + ' Hallway';
+  return { key: lv + zone, room: null, name: zone, line: `${cap(floorWord(lv))}.`, at: `in the ${zone}${/^A-/.test(zone) ? ', ' + floorWord(lv) : ''}` };
+}
+const roomLine = (rm) => (kind(rm) ? `${kind(rm)}, ${floorWord(rm.level)}.` : `${cap(floorWord(rm.level))}.`);
+
+function locate({ silent = false } = {}) {
+  const w = whereIs();
+  if (w.key === here.key) return;
+  here = w;
+  if (!running) return;
+  if (w.room) enterRoom(w.room, silent);
+  else if (!silent) murmur(w.name, w.line);
+}
+// walking into a dark room is what turns its light on
+function enterRoom(rm, silent) {
+  const arrived = navDest?.room.idx === rm.idx;
+  if (arrived) clearNav();
+  const dark = !lit.has(rm.idx);
+  if (dark) setLight(rm.idx, true);
+  const wing = dark && finishedWing(rm.idx);
+  if (dark && rm.label && allLit()) {
+    const at = lookout(info.rooms);
+    return say('Every room is lit', 'Good night, North.', { actions: [['Step outside and look', () => admire(at)], ['Stay a while']], ms: 20000 });
   }
+  if (wing) {
+    const at = lookout(wing.rooms);
+    const n = `${cap(words(wing.rooms.length))} rooms.`;
+    if (!at) return say(`${wing.say} is on`, n, { ms: 7000 });
+    return say(`${wing.say} is on`, `${n} You can see it from ${at.lot ? 'the parking lot' : 'out in the snow'} now.`, { actions: [['Step outside and look', () => admire(at)], ['Stay a while']], ms: 14000 });
+  }
+  if (silent) return;
+  if (arrived) return say(title(rm), dark ? `Here it is. That makes ${words(litCount())}.` : 'Here it is. You’d left the light on.');
+  if (dark && rm.label) return murmur(title(rm), litCount() === 1 ? 'That’s your first light. It stays on.' : `${countLine()}.`);
+  murmur(title(rm), roomLine(rm));
+}
+// Where to stand in the snow to see a group of rooms glow: in front of whichever side of the
+// building has the most of their windows. Null when they have none to see.
+function lookout(rooms) {
+  const ids = new Set(rooms.map((r) => r.idx + 1));
+  const sides = new Map();
+  for (const w of info.windows) {
+    const mid = (w.a + w.b) / 2, back = w.c - w.out * 0.8;
+    const [x, z] = w.axis === 'z' ? [mid, back] : [back, mid];
+    if (!ids.has(lights.idAt(w.y0 > LEVEL_H ? 1 : 0, x, z))) continue;
+    const key = w.axis + w.out;
+    if (!sides.has(key)) sides.set(key, []);
+    sides.get(key).push([x, z, w]);
+  }
+  const best = [...sides.values()].sort((a, b) => b.length - a.length)[0];
+  if (!best) return null;
+  const { axis, out } = best[0][2];
+  const x = best.reduce((s, q) => s + q[0], 0) / best.length, z = best.reduce((s, q) => s + q[1], 0) / best.length;
+  const far = 21;
+  return axis === 'z'
+    ? { p: [x, 0, z + out * far], yaw: out > 0 ? 0 : Math.PI, lot: out < 0 }
+    : { p: [x + out * far, 0, z], yaw: out > 0 ? Math.PI / 2 : -Math.PI / 2, lot: false };
+}
+const admire = (at) => jump('Look at that', () => {
+  teleport(at.p, at.yaw);
+  cam.pitch = 0.06;
+}, `${countLine()}.`);
+// Going somewhere in an instant. The caption says where you are now and where you were, and
+// takes you back.
+function jump(name, go, line) {
+  if (!running) begin();
+  const was = { p: [player.pos.x, player.pos.y, player.pos.z], yaw: player.yaw, camYaw: cam.yaw, pitch: cam.pitch, at: whereIs().at };
+  closeBook();
+  go();
+  say(name, line || `You were ${was.at} a second ago.`, {
+    actions: [['Go back', () => {
+      teleport(was.p, was.yaw);
+      cam.yaw = was.camYaw;
+      cam.pitch = was.pitch;
+      say(whereIs().name, 'Right back where you were.');
+    }], ['Stay a while']],
+  });
+}
+const jumpToRoom = (rm) => jump(`You’re in ${spoken(rm)} now`, () => teleportToRoom(rm));
+// the switch by the door
+function flip() {
+  const rm = here.room;
+  if (!rm) return murmur('No switch here', 'The hallway lights find you on their own.');
+  const on = !lit.has(rm.idx);
+  setLight(rm.idx, on);
+  say(title(rm), on ? 'The light’s back on.' : 'Dark again.', { actions: [['Undo', () => { setLight(rm.idx, !on); say(title(rm), on ? 'Dark again.' : 'The light’s back on.'); }]] });
 }
 
-// ------------------------------------------------------------------ navigation
+// ------------------------------------------------------------------ the way there
 let navDest = null, navPath = null, navTimer = 0, navFrom = null;
-let dots, beacon, beaconLabel;
-function initPathViz() {
-  const g = new THREE.CircleGeometry(0.17, 14);
-  g.rotateX(-Math.PI / 2);
-  dots = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: '#ff4d6d', transparent: true, opacity: 0.9, depthWrite: false }), 700);
-  dots.count = 0;
-  dots.frustumCulled = false;
-  dots.renderOrder = 4;
-  scene.add(dots);
-  beacon = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.55, 0.55, 6, 20, 1, true),
-    new THREE.MeshBasicMaterial({ color: '#ff4d6d', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
-  );
-  beacon.visible = false;
-  scene.add(beacon);
-  beaconLabel = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true }));
-  beaconLabel.visible = false;
-  beaconLabel.renderOrder = 5;
-  scene.add(beaconLabel);
+let sign;
+// a small lit sign over the door you're heading for
+function initBeacon() {
+  sign = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true, fog: false }));
+  sign.visible = false;
+  sign.renderOrder = 5;
+  scene.add(sign);
 }
-function labelTexture(text) {
+function signTexture(text) {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = 'rgba(12,22,16,0.85)';
+  g.font = '64px Marcellus, Georgia, serif';
+  const w = Math.min(496, g.measureText(text).width + 80);
+  g.fillStyle = '#ffd27a';
   g.beginPath();
-  g.roundRect(8, 16, 496, 96, 24);
+  g.roundRect(256 - w / 2, 14, w, 100, 50);
   g.fill();
-  g.strokeStyle = '#d5dde8';
-  g.lineWidth = 4;
-  g.stroke();
-  g.fillStyle = '#ffffff';
-  g.font = 'bold 50px system-ui, sans-serif';
+  g.fillStyle = '#1a1f3d';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(text, 256, 66, 470);
+  g.fillText(text, 256, 68, 440);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-// short names people actually use, like UDH / LDH for the dining halls
-const abbr = (rm) => (rm.big && /^[A-Z]{2,4}$/.test(rm.label || '') ? rm.label : '');
-const roomTitle = (rm) => (rm.label && !rm.big && /\d/.test(rm.label) ? 'Room ' + rm.label : rm.name);
+const shortName = (rm) => (/\d/.test(rm.label || '') ? rm.label : title(rm));
 
 function setDestination(rm) {
+  if (!running) begin();
+  closeBook();
+  if (here.room?.idx === rm.idx) return say(title(rm), 'You’re already here.');
   const [x, z] = roomEntry(rm);
   navDest = { room: rm, lv: rm.level, x, z };
   navTimer = 0;
   navFrom = null;
-  const base = rm.level ? LEVEL_H : 0;
-  beacon.position.set(x, base + 3, z);
-  beacon.visible = true;
-  beaconLabel.material.map?.dispose();
-  beaconLabel.material.map = labelTexture(roomTitle(rm));
-  beaconLabel.material.needsUpdate = true;
-  beaconLabel.position.set(x, base + 3.1, z);
-  beaconLabel.scale.set(3.2, 0.8, 1);
-  beaconLabel.visible = true;
-  $('#navbar').hidden = false;
+  navPath = null;
+  sign.material.map?.dispose();
+  sign.material.map = signTexture(shortName(rm));
+  sign.material.needsUpdate = true;
+  sign.position.set(x, (rm.level ? LEVEL_H : 0) + 2.75, z);
+  sign.scale.set(2.8, 0.7, 1);
+  sign.visible = true;
   updateNav(0, true);
-  closeOverlays();
-  toast('Follow the red dots to ' + roomTitle(rm));
+  if (!navPath) {
+    clearNav();
+    return say('The halls don’t connect', `There’s no way to walk to ${spoken(rm)} from here.`, { actions: [['Go there now', () => jumpToRoom(rm)]] });
+  }
+  $('#way').hidden = false;
+  say(title(rm), 'Follow the lights.', { ms: 4200 });
 }
 function clearNav() {
   navDest = null;
   navPath = null;
-  dots.count = 0;
-  beacon.visible = false;
-  beaconLabel.visible = false;
-  $('#navbar').hidden = true;
+  sign.visible = false;
+  lights.setRoute(null);
+  $('#way').hidden = true;
+}
+function stopNav() {
+  if (!navDest) return;
+  const rm = navDest.room;
+  clearNav();
+  say('Wandering, then', `The lights to ${spoken(rm)} are off.`, { actions: [['Light them again', () => setDestination(rm)]], ms: 6000 });
 }
 // distance from (x,z) to the route on level lv; returns [dist, segIndex, t]
 function nearestOnPath(x, z, lv) {
@@ -553,29 +527,6 @@ function nearestOnPath(x, z, lv) {
   }
   return best;
 }
-function rebuildDots() {
-  dots.count = 0;
-  if (!navPath) return;
-  const lv = player.level;
-  const m = new THREE.Matrix4();
-  let n = 0;
-  const pts = navPath.points;
-  const [, si, st] = nearestOnPath(player.pos.x, player.pos.z, lv);
-  for (let i = si; i < pts.length - 1 && n < 700; i++) {
-    const a = pts[i], b = pts[i + 1];
-    if (a.lv !== lv || b.lv !== lv) continue;
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
-    const k = Math.max(1, Math.round(len / 0.9));
-    for (let j = 0; j < k && n < 700; j++) {
-      const t = j / k;
-      if (i === si && t < st) continue;
-      m.makeTranslation(a.x + (b.x - a.x) * t, a.h + (b.h - a.h) * t + 0.07, a.z + (b.z - a.z) * t);
-      dots.setMatrixAt(n++, m);
-    }
-  }
-  dots.count = n;
-  dots.instanceMatrix.needsUpdate = true;
-}
 function updateNav(dt, force = false) {
   if (!navDest) return;
   const { x, z } = player.pos;
@@ -588,16 +539,12 @@ function updateNav(dt, force = false) {
   if (force || !onRoute || !navFrom || navFrom[2] !== lv) {
     navFrom = [x, z, lv];
     const p = nav.find(lv, x, z, navDest.lv, navDest.x, navDest.z, navDest.room.R);
-    if (p) navPath = p;
+    if (p) {
+      lights.setRoute(p.points, !navPath);
+      navPath = p;
+    }
   }
-  rebuildDots();
   const rm = navDest.room;
-  let hint = '';
-  if (navPath) {
-    const other = navPath.points.some((q) => q.lv !== lv);
-    if (other) hint = navDest.lv > lv ? 'Take the stairs up to the 2nd floor' : 'Take the stairs down to the 1st floor';
-    else hint = 'Follow the dots';
-  } else hint = 'No route found from here. Try quick travel.';
   // remaining distance along the route
   let dist = 0;
   if (navPath) {
@@ -609,293 +556,82 @@ function updateNav(dt, force = false) {
     }
     if (isFinite(d0)) dist += d0;
   }
-  $('#navbar .t').innerHTML = `Heading to <b>${roomTitle(rm)}</b>`;
-  $('#navbar .d').textContent = `${rm.level ? '2nd floor' : '1st floor'} · about ${navPath ? Math.round(dist) : '?'} m · ${hint}`;
-  if (lv === navDest.lv && inRect(navDest.room.R, x, z)) {
-    toast('You made it to ' + roomTitle(navDest.room) + '!');
-    clearNav();
-  }
+  const climb = lv === navDest.lv ? '' : navDest.lv > lv ? ', up the stairs' : ', down the stairs';
+  $('#way span').textContent = `${shortName(rm)}, ${Math.max(1, Math.round(dist))} m${climb}`;
 }
-$('#navcancel').addEventListener('click', clearNav);
+$('#stopway').addEventListener('click', stopNav);
 
-// ------------------------------------------------------------------ overlays
-const overlays = { map: '#mapov', find: '#findov', tp: '#tpov', char: '#charov' };
-let openName = null;
-function closeOverlays() {
-  for (const s of Object.values(overlays)) $(s).classList.remove('on');
-  openName = null;
-  keys.clear();
-  canvas.focus();
+// ------------------------------------------------------------------ the menu
+function connectMenu() {
+  book.world = {
+    me: () => ({ x: player.pos.x, z: player.pos.z, yaw: player.yaw, lv: player.level, inside: inBuilding(player.pos.x, player.pos.z), iso: iso(...worldToPlan(player.pos.x, player.pos.z)) }),
+    path: () => navPath,
+    walkTo: (r) => setDestination(info.rooms[r.idx]),
+    jumpTo: (r) => jumpToRoom(info.rooms[r.idx]),
+    jumpAt: (x, z) => jump(`You’re at the ${ext.areaAt(x, z)}`, () => teleport([x, 0, z])),
+    campus: {
+      bounds: MAP_BOUNDS,
+      draw(g, k, picked) {
+        drawLayers(g, maps, 0);
+        g.fillStyle = 'rgba(255,190,84,0.75)';
+        for (const r of info.rooms) if (!r.level && lit.has(r.idx)) g.fillRect(r.R[1] + 0.2, -r.R[2] + 0.2, r.R[3] - r.R[1] - 0.4, r.R[2] - r.R[0] - 0.4);
+        if (navPath) drawPath(g, navPath, 0, Math.max(0.8, 4 / k));
+        if (picked) {
+          g.fillStyle = '#1a1f3d';
+          g.beginPath();
+          g.arc(picked.z, -picked.x, 7 / k, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.save();
+        g.translate(player.pos.z, -player.pos.x);
+        g.rotate(-player.yaw - Math.PI / 2);
+        g.scale(1 / k, 1 / k);
+        g.beginPath();
+        g.moveTo(0, -14); g.lineTo(10, 10); g.lineTo(0, 5); g.lineTo(-10, 10);
+        g.closePath();
+        g.fillStyle = '#1a1f3d';
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 3;
+        g.stroke();
+        g.fill();
+        g.restore();
+      },
+      at(x, z) {
+        const room = roomAtMap(info, 0, x, z);
+        if (room) return { room };
+        return inBuilding(x, z) ? null : { x, z, name: inRect(info.courtyard, x, z) ? 'Courtyard' : ext.areaAt(x, z) };
+      },
+    },
+    onOpen(page) {
+      document.exitPointerLock?.();
+      keys.clear();
+      if (page === 'places') renderPlaces();
+      if (page === 'you') renderChar();
+    },
+    onClose() {
+      keys.clear();
+      if (running) canvas.focus();
+    },
+  };
 }
-function openOverlay(name) {
-  if (!running) return;
-  if (openName === name) return closeOverlays();
-  closeOverlays();
-  openName = name;
-  document.exitPointerLock?.();
-  $(overlays[name]).classList.add('on');
-  if (name === 'map') drawBigMap();
-  if (name === 'find') {
-    $('#findq').value = '';
-    renderFind('');
-    setTimeout(() => $('#findq').focus(), 30);
-  }
-  if (name === 'tp') renderTp();
-  if (name === 'char') renderChar();
-}
-$$('[data-close]').forEach((b) => b.addEventListener('click', closeOverlays));
-$$('.overlay').forEach((o) => o.addEventListener('pointerdown', (e) => { if (e.target === o && o.id !== 'start') closeOverlays(); }));
-$$('#tools [data-act]').forEach((b) =>
-  b.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const a = b.dataset.act;
-    if (a === 'view') toggleView();
-    else openOverlay(a);
-  }),
-);
+$$('#tools [data-act]').forEach((b) => b.addEventListener('click', () => (b.dataset.act === 'view' ? toggleView() : running && openBook(b.dataset.act))));
 
 function toggleView() {
   cam.firstPerson = !cam.firstPerson;
   $('#crosshair').hidden = !cam.firstPerson;
-  toast(cam.firstPerson ? 'First-person view' : 'Third-person view', 1200);
+  say(cam.firstPerson ? 'Through your own eyes' : 'From just behind you', '', { ms: 1600 });
 }
 
-// --- big map (north-up; wheel or pinch to zoom, drag to pan)
-let mapLv = 0, mapHover = null;
-const mapView = { cu: 0, cv: 0, k: 0 }; // center in map meters, CSS px per meter
-function fitMapView() {
-  const c = $('#bigmap');
-  const V = BUILDING_VIEW;
-  mapView.cu = (V.u0 + V.u1) / 2;
-  mapView.cv = (V.v0 + V.v1) / 2;
-  mapView.k = Math.min(c.clientWidth / (V.u1 - V.u0), c.clientHeight / (V.v1 - V.v0));
-}
-function clampMapView() {
-  const c = $('#bigmap');
-  const B = MAP_BOUNDS;
-  const kMin = Math.min(c.clientWidth / (B.u1 - B.u0), c.clientHeight / (B.v1 - B.v0));
-  mapView.k = Math.max(kMin, Math.min(30, mapView.k));
-  const hw = c.clientWidth / 2 / mapView.k, hh = c.clientHeight / 2 / mapView.k;
-  mapView.cu = Math.max(B.u0 + Math.min(hw, (B.u1 - B.u0) / 2), Math.min(B.u1 - Math.min(hw, (B.u1 - B.u0) / 2), mapView.cu));
-  mapView.cv = Math.max(B.v0 + Math.min(hh, (B.v1 - B.v0) / 2), Math.min(B.v1 - Math.min(hh, (B.v1 - B.v0) / 2), mapView.cv));
-}
-function mapToWorld(ev) {
-  const c = $('#bigmap');
-  const r = c.getBoundingClientRect();
-  const u = mapView.cu + (ev.clientX - r.left - r.width / 2) / mapView.k;
-  const v = mapView.cv + (ev.clientY - r.top - r.height / 2) / mapView.k;
-  return [-v, u];
-}
-function drawBigMap() {
-  const c = $('#bigmap');
-  const dpr = Math.min(2, devicePixelRatio);
-  const cw = Math.round(c.clientWidth * dpr), ch = Math.round(c.clientHeight * dpr);
-  if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
-  if (!mapView.k) fitMapView();
-  clampMapView();
-  const g = c.getContext('2d');
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.fillStyle = '#6f9a50';
-  g.fillRect(0, 0, cw, ch);
-  const k = mapView.k * dpr;
-  g.setTransform(k, 0, 0, k, cw / 2 - mapView.cu * k, ch / 2 - mapView.cv * k);
-  drawLayers(g, maps, mapLv);
-  if (mapHover) {
-    const r = mapHover.R;
-    g.strokeStyle = '#1f45a8';
-    g.lineWidth = 3 / k;
-    g.strokeRect(r[1], -r[2], r[3] - r[1], r[2] - r[0]);
-  }
-  if (navPath) drawPath(g, navPath, mapLv, Math.max(0.5, 3 / k));
-  if (navDest && navDest.lv === mapLv) {
-    g.fillStyle = '#ff4d6d';
-    g.beginPath();
-    g.arc(navDest.z, -navDest.x, 6 / k, 0, Math.PI * 2);
-    g.fill();
-  }
-  if (player.level === mapLv || !info.blockAt(player.pos.x, player.pos.z)) {
-    g.save();
-    g.translate(player.pos.z, -player.pos.x);
-    g.rotate(-player.yaw - Math.PI / 2);
-    g.scale(1 / k, 1 / k);
-    g.fillStyle = '#ffd23f';
-    g.strokeStyle = '#1a1a1a';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(0, -13); g.lineTo(10, 10); g.lineTo(0, 4); g.lineTo(-10, 10);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    g.restore();
-  }
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // compass
-  g.fillStyle = 'rgba(10,16,32,0.8)';
-  g.beginPath();
-  g.arc(c.clientWidth - 26, 26, 16, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = '#ffffff';
-  g.font = 'bold 13px system-ui, sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText('N', c.clientWidth - 26, 22);
-  g.beginPath();
-  g.moveTo(c.clientWidth - 26, 9); g.lineTo(c.clientWidth - 22, 15); g.lineTo(c.clientWidth - 30, 15);
-  g.fill();
-  if (mapHover) {
-    const text = roomTitle(mapHover);
-    g.font = 'bold 15px system-ui, sans-serif';
-    g.textAlign = 'left';
-    const w = g.measureText(text).width + 20;
-    g.fillStyle = 'rgba(12,22,16,0.88)';
-    g.fillRect(10, 10, w, 30);
-    g.fillStyle = '#f3efe2';
-    g.fillText(text, 20, 25);
-  }
-}
-{
-  const bm = $('#bigmap');
-  const ptrs = new Map();
-  let moved = 0, pinch = 0;
-  bm.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const [x, z] = mapToWorld(e);
-    const f = Math.exp(-Math.sign(e.deltaY) * 0.18);
-    const r = bm.getBoundingClientRect();
-    mapView.k *= f;
-    clampMapView();
-    // keep the point under the cursor fixed
-    mapView.cu = z - (e.clientX - r.left - r.width / 2) / mapView.k;
-    mapView.cv = -x - (e.clientY - r.top - r.height / 2) / mapView.k;
-    drawBigMap();
-  }, { passive: false });
-  bm.addEventListener('pointerdown', (e) => {
-    ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-    bm.setPointerCapture(e.pointerId);
-    moved = 0;
-    if (ptrs.size === 2) {
-      const [a, b] = [...ptrs.values()];
-      pinch = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    }
-  });
-  bm.addEventListener('pointermove', (e) => {
-    const p = ptrs.get(e.pointerId);
-    if (!p) {
-      if (e.pointerType === 'mouse') {
-        const [x, z] = mapToWorld(e);
-        const rm = roomAtMap(info, mapLv, x, z) || null;
-        if (rm !== mapHover) {
-          mapHover = rm;
-          drawBigMap();
-        }
-      }
-      return;
-    }
-    const dx = e.clientX - p[0], dy = e.clientY - p[1];
-    ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-    if (ptrs.size === 2) {
-      const [a, b] = [...ptrs.values()];
-      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pinch) mapView.k *= d / pinch;
-      pinch = d;
-      moved += 10;
-    } else {
-      moved += Math.abs(dx) + Math.abs(dy);
-      mapView.cu -= dx / mapView.k;
-      mapView.cv -= dy / mapView.k;
-    }
-    drawBigMap();
-  });
-  const up = (e) => {
-    ptrs.delete(e.pointerId);
-    if (ptrs.size < 2) pinch = 0;
-  };
-  bm.addEventListener('pointerup', up);
-  bm.addEventListener('pointercancel', up);
-  bm.addEventListener('click', (e) => {
-    if (moved > 6) return;
-    const [x, z] = mapToWorld(e);
-    const rm = roomAtMap(info, mapLv, x, z);
-    if (rm) setDestination(rm);
-  });
-  bm.addEventListener('dblclick', (e) => {
-    const [x, z] = mapToWorld(e);
-    const rm = roomAtMap(info, mapLv, x, z);
-    if (rm) {
-      teleportToRoom(rm);
-      closeOverlays();
-    } else if (mapLv === 0 || !info.blockAt(x, z)) {
-      teleport([x, mapLv && info.blockAt(x, z) ? LEVEL_H : 0, z]);
-      closeOverlays();
-    }
-  });
-}
-$$('#mapfloor button').forEach((b) =>
-  b.addEventListener('click', () => {
-    mapLv = +b.dataset.lv;
-    $$('#mapfloor button').forEach((o) => o.classList.toggle('on', o === b));
-    mapHover = null;
-    drawBigMap();
-  }),
-);
-
-// --- find
-const ALIASES = {
-  library: 'Media Center', cafeteria: 'Dining', lunch: 'Dining', 'dining hall': 'Dining', auditorium: 'Theatre', stage: 'Theatre', bathroom: 'Restroom', toilet: 'Restroom',
-  nurse: 'Nurse', guidance: 'Guidance', counselor: 'Guidance', swim: 'Pool', natatorium: 'Pool', office: 'Office', weights: 'Weight', gym: 'Gym', locker: 'Locker',
-};
-function renderFind(q) {
-  q = q.trim().toLowerCase();
-  const list = $('#findres');
-  const alias = Object.entries(ALIASES).find(([k]) => q && k.startsWith(q))?.[1]?.toLowerCase();
-  const rooms = info.rooms.filter((r) => r.type !== 'stair' && (r.label || r.big || r.name !== 'Storage'));
-  let res = rooms.filter((r) => {
-    if (!q) return r.big || /\d/.test(r.label || '');
-    const hay = [r.label, r.name, roomTitle(r)].filter(Boolean).join(' ').toLowerCase();
-    return hay.includes(q) || (alias && hay.includes(alias));
-  });
-  res.sort((a, b) => {
-    const la = (a.label || '').toLowerCase(), lb = (b.label || '').toLowerCase();
-    const sa = la.startsWith(q) ? 0 : 1, sb = lb.startsWith(q) ? 0 : 1;
-    if (sa !== sb) return sa - sb;
-    if (a.big !== b.big) return a.big ? -1 : 1;
-    return (a.label || a.name).localeCompare(b.label || b.name, undefined, { numeric: true });
-  });
-  // de-duplicate generic names (e.g. several "Restroom") by keeping all but labeling floor
-  res = res.slice(0, 90);
-  list.innerHTML = '';
-  if (!res.length) {
-    list.innerHTML = '<div class="muted">No rooms match that. Try a number like 214 or a word like pool.</div>';
-    return;
-  }
-  for (const r of res) {
+// --- places
+function renderPlaces() {
+  $('#placelist').replaceChildren(...SPOTS().map((s) => {
     const b = document.createElement('button');
-    b.className = 'item' + (visited.has(r.level + ':' + r.label) ? ' visited' : '');
-    b.innerHTML = `${roomTitle(r)}<small>${abbr(r) ? abbr(r) + ' · ' : ''}${r.level ? '2nd floor' : '1st floor'}</small>`;
-    b.addEventListener('click', () => setDestination(r));
-    list.appendChild(b);
-  }
-}
-$('#findq').addEventListener('input', (e) => renderFind(e.target.value));
-$('#findq').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') $('#findres .item')?.click();
-});
-
-// --- quick travel
-function renderTp() {
-  const list = $('#tplist');
-  list.innerHTML = '';
-  for (const s of SPOTS()) {
-    const b = document.createElement('button');
+    b.type = 'button';
     b.className = 'item';
-    b.innerHTML = `${s.name}<small>${s.sub}</small>`;
-    b.addEventListener('click', () => {
-      teleport(s.p, s.yaw);
-      closeOverlays();
-      toast(s.name, 1500);
-    });
-    list.appendChild(b);
-  }
+    b.append(s.name, Object.assign(document.createElement('small'), { textContent: s.sub }));
+    b.addEventListener('click', () => jump(s.name, () => teleport(s.p, s.yaw)));
+    return b;
+  }));
 }
 
 // --- character
@@ -925,7 +661,7 @@ function renderChar() {
       b.style.background = col;
       b.title = col;
       b.setAttribute('aria-label', `${label} ${col}`);
-      if (look[k].toLowerCase() === col) b.classList.add('on');
+      b.setAttribute('aria-pressed', look[k].toLowerCase() === col);
       b.addEventListener('click', () => setPart(k, col));
       sw.appendChild(b);
     }
@@ -938,7 +674,8 @@ function renderChar() {
     sw.appendChild(inp);
     box.append(l, sw);
   }
-  $$('#optq button').forEach((b) => b.classList.toggle('on', b.dataset.q === quality));
+  $$('#optq button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.q === quality));
+  $('#litcount').textContent = countLine();
 }
 function setPart(k, col, rerender = true) {
   const look = currentLook();
@@ -948,9 +685,20 @@ function setPart(k, col, rerender = true) {
   if (rerender) renderChar();
 }
 $('#charreset').addEventListener('click', () => {
-  store.set('look', DEFAULT_LOOK);
-  character.setLook(DEFAULT_LOOK);
-  renderChar();
+  const was = currentLook();
+  const wear = (look) => {
+    store.set('look', look);
+    character.setLook(look);
+    renderChar();
+  };
+  wear({ ...DEFAULT_LOOK });
+  say('Blue and silver', 'Your colors are back to the school’s.', { actions: [['Undo', () => { wear(was); say('Never mind', 'Your own colors are back on.'); }]] });
+});
+$('#lightsout').addEventListener('click', () => {
+  const was = [...lit];
+  if (!was.length) return say('It’s dark already', 'Every light is off.');
+  setAllLights([]);
+  say('Lights out', `All ${was.length} are off, and every room is waiting again.`, { actions: [['Undo', () => { setAllLights(was); say('Lights back on', `${countLine()}.`); }]], ms: 14000 });
 });
 $$('#optq button').forEach((b) =>
   b.addEventListener('click', () => {
@@ -968,37 +716,36 @@ const joy = { x: 0, z: 0, id: null };
 const typing = () => document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement.type !== 'checkbox';
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
-    if (openName) closeOverlays();
+    if (book.open) closeBook();
+    else wake();
     return;
   }
   if (typing() || !running) return;
   const k = e.code;
   if (k === 'Space') {
     e.preventDefault();
-    if (!e.repeat && !openName) jumpQueued = true;
+    if (!e.repeat && !book.open) jumpQueued = true;
   }
   if (k.startsWith('Arrow')) e.preventDefault();
   if (e.repeat) {
     keys.add(k);
     return;
   }
-  if (k === 'KeyM') openOverlay('map');
-  else if (k === 'KeyF') openOverlay('find');
-  else if (k === 'KeyT') openOverlay('tp');
-  else if (k === 'KeyC') openOverlay('char');
-  else if (k === 'KeyV' && !openName) toggleView();
-  else if (k === 'KeyH') {
-    const h = $('#help');
-    h.hidden = !h.hidden;
-    store.set('help', !h.hidden);
-  } else if (k === 'Backquote') $('#fps').hidden = !$('#fps').hidden;
-  if (!openName) keys.add(k);
+  const page = { KeyM: 'map', KeyF: 'find', KeyT: 'places', KeyC: 'you' }[k];
+  if (page) openBook(page);
+  else if (k === 'KeyZ') answer();
+  else if (k === 'KeyX') stopNav();
+  else if (k === 'KeyL' && !book.open) flip();
+  else if (k === 'KeyV' && !book.open) toggleView();
+  else if (k === 'KeyH') $('#help').hidden = !$('#help').hidden;
+  else if (k === 'Backquote') $('#fps').hidden = !$('#fps').hidden;
+  if (!book.open) keys.add(k);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
 canvas.addEventListener('click', () => {
-  if (!running || openName || isTouch || locked) return;
+  if (!running || book.open || isTouch || locked) return;
   try {
     const r = canvas.requestPointerLock?.();
     if (r && r.catch) r.catch(() => {});
@@ -1016,7 +763,8 @@ canvas.addEventListener('mousedown', (e) => {
 });
 addEventListener('mouseup', () => (dragging = false));
 addEventListener('mousemove', (e) => {
-  if (!running || openName) return;
+  if (!running || book.open) return;
+  if (!locked && !dragging) wake();
   if (locked) cam.rotate(e.movementX * 0.0022, e.movementY * 0.0022);
   else if (dragging) cam.rotate(e.movementX * 0.005, e.movementY * 0.005);
 });
@@ -1028,8 +776,8 @@ canvas.addEventListener('wheel', (e) => {
 // touch: joystick + drag-to-look
 if (isTouch) {
   $('#touch').classList.add('on');
-  $('#start .keys').innerHTML = '<kbd>Left pad</kbd><span>Walk</span><kbd>Drag</kbd><span>Look around</span><kbd>RUN · JUMP</kbd><span>Buttons at the bottom right</span><kbd>Top right</kbd><span>Map, find a room, quick travel, camera, character</span>';
-  $('#mapov .muted').textContent = 'Tap a room for walking directions. Double-tap to go there instantly.';
+  document.body.classList.add('touch');
+  $('#start .keys').innerHTML = '<kbd>Left ring</kbd><span>Walk</span><kbd>Drag</kbd><span>Look around</span><kbd>Tap</kbd><span>Menu: map, find a room, places, you</span>';
   const jz = $('#joy'), knob = $('#joy i');
   jz.addEventListener('pointerdown', (e) => {
     joy.id = e.pointerId;
@@ -1056,18 +804,25 @@ if (isTouch) {
   jz.addEventListener('pointerup', endJoy);
   jz.addEventListener('pointercancel', endJoy);
   const looks = new Map();
+  let tapAt = 0, tapMoved = 0;
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse') return;
     looks.set(e.pointerId, [e.clientX, e.clientY]);
     canvas.setPointerCapture(e.pointerId);
+    tapAt = e.timeStamp;
+    tapMoved = 0;
   });
   canvas.addEventListener('pointermove', (e) => {
     const p = looks.get(e.pointerId);
     if (!p) return;
     cam.rotate((e.clientX - p[0]) * 0.006, (e.clientY - p[1]) * 0.006);
+    tapMoved += Math.abs(e.clientX - p[0]) + Math.abs(e.clientY - p[1]);
     looks.set(e.pointerId, [e.clientX, e.clientY]);
   });
-  const endLook = (e) => looks.delete(e.pointerId);
+  const endLook = (e) => {
+    looks.delete(e.pointerId);
+    if (running && tapMoved < 10 && e.timeStamp - tapAt < 350) wake(6000); // a tap, not a look
+  };
   canvas.addEventListener('pointerup', endLook);
   canvas.addEventListener('pointercancel', endLook);
   $('#tjump').addEventListener('pointerdown', (e) => {
@@ -1077,7 +832,7 @@ if (isTouch) {
   $('#tsprint').addEventListener('pointerdown', (e) => {
     e.preventDefault();
     touchSprint = !touchSprint;
-    $('#tsprint').classList.toggle('on', touchSprint);
+    $('#tsprint').setAttribute('aria-pressed', touchSprint);
   });
 }
 
@@ -1086,15 +841,12 @@ addEventListener('resize', () => {
   composer?.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  if (openName === 'map') drawBigMap();
 });
 
 let freeCam = null; // debug: [position, lookAt]
 // ------------------------------------------------------------------ main loop
 const clock = new THREE.Clock();
-const miniCtx = $('#mini').getContext('2d');
-let hudTimer = 0, fpsAcc = 0, fpsN = 0, indoorK = 0;
-const dotM = new THREE.Matrix4();
+let hudTimer = 0, fpsAcc = 0, fpsN = 0, indoorK = 0, warm = 0;
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -1102,7 +854,7 @@ function frame() {
   if (!player) return;
   if (running) {
     const mv = { x: 0, z: 0 };
-    if (!openName) {
+    if (!book.open) {
       if (keys.has('KeyW') || keys.has('ArrowUp')) mv.z += 1;
       if (keys.has('KeyS') || keys.has('ArrowDown')) mv.z -= 1;
       if (keys.has('KeyA') || keys.has('ArrowLeft')) mv.x -= 1;
@@ -1134,6 +886,8 @@ function frame() {
   indoorK += ((inside ? 1 : 0) - indoorK) * Math.min(1, dt * 3);
   updateSun(p, inside);
   updateBulbs(dt, p, indoorK);
+  lights.update(dt, p, cam.yaw);
+  snow.update(t, camera, renderer.domElement.height);
 
   info.updateDoors(p.x, p.z, dt);
   const wm = info.water.material.map;
@@ -1143,29 +897,13 @@ function frame() {
 
   const uw = inRect(info.poolPit, camera.position.x, camera.position.z) && camera.position.y < -0.22;
   scene.fog = uw ? waterFog : airFog;
-  sky.position.copy(camera.position);
 
   updateNav(dt);
-  if (dots.count) {
-    for (let i = 0; i < dots.count; i++) {
-      dots.getMatrixAt(i, dotM);
-      const s = 0.75 + 0.35 * Math.max(0, Math.sin(t * 5 - i * 0.45));
-      const e = dotM.elements;
-      const x = e[12], y = e[13], z = e[14];
-      dotM.makeScale(s, 1, s).setPosition(x, y, z);
-      dots.setMatrixAt(i, dotM);
-    }
-    dots.instanceMatrix.needsUpdate = true;
-    beacon.material.opacity = 0.22 + 0.1 * Math.sin(t * 3);
-  }
-
   hudTimer -= dt;
   if (hudTimer <= 0) {
     hudTimer = 0.2;
     locate();
   }
-  const mc = $('#mini');
-  drawMinimap(miniCtx, mc.width, maps, p.x, p.z, cam.yaw, player.yaw, navPath, player.level, navDest && navDest.lv === player.level ? navDest : null);
   fpsAcc += dt;
   fpsN++;
   if (fpsAcc > 0.5) {
@@ -1173,6 +911,8 @@ function frame() {
     fpsAcc = 0;
     fpsN = 0;
   }
+  // the start screen covers the view; a few frames behind it are enough to warm everything up
+  if (!running && ++warm > 20) return;
   if (composer) composer.render(dt);
   else renderer.render(scene, camera);
 }
@@ -1205,20 +945,34 @@ function updateSun(p, inside) {
   sun.target.position.copy(center);
   sun.position.copy(center).addScaledVector(sunDir, 300);
   const k = shadows ? 0 : indoorK;
-  sun.intensity = 3.1 * (1 - k * 0.85);
-  hemi.intensity = baked ? 0.35 * (1 - indoorK) + 0.12 * indoorK : 0.35 + indoorK * 0.1;
+  sun.intensity = DUSK.sunPower * (1 - k * 0.85);
+  // indoors this is the light of the fixtures, which the rooms' own switches then dim
+  hemi.intensity = DUSK.hemi * (1 - indoorK) + (baked ? 0.12 : 0.45) * indoorK;
+  renderer.toneMappingExposure = 0.8 + 0.12 * indoorK;
+  airFog.density = 0.0026 - 0.0021 * indoorK; // haze belongs outside
   hemi.color.lerpColors(HEMI_OUT[0], HEMI_IN[0], indoorK);
   hemi.groundColor.lerpColors(HEMI_OUT[1], HEMI_IN[1], indoorK);
   const env = indoorK > 0.5 ? roomEnv : skyEnv;
   if (scene.environment !== env) scene.environment = env;
-  scene.environmentIntensity = indoorK > 0.5 ? 0.55 : outdoorEnvIntensity;
+  scene.environmentIntensity = indoorK > 0.5 ? 0.55 : DUSK.env;
 }
 
 // ------------------------------------------------------------------ boot
+function begin() {
+  if (running) return;
+  running = true;
+  $('#start').classList.remove('on');
+  document.body.classList.add('walking');
+  canvas.focus({ preventScroll: true });
+  here = whereIs();
+  wake(9000);
+  const n = litCount();
+  if (n) say('It’s still snowing', `${countLine()}.`, { ms: 6000 });
+  else say('School’s closed', `But the door’s open. ${isTouch ? 'Tap the view for the menu.' : 'WASD to walk, M for the map, H for every key.'}`, { ms: 8000 });
+}
 function start(data = {}) {
   build()
     .then(() => {
-      $('#help').hidden = !store.get('help', !isTouch);
       $('#fps').hidden = true;
       const s0 = SPOTS()[0];
       if (data.pos) {
@@ -1226,16 +980,8 @@ function start(data = {}) {
         cam.yaw = data.camYaw ?? cam.yaw;
       } else teleport(s0.p, s0.yaw);
       if (data.look) character.setLook(data.look);
-      const go = $('#go');
-      go.disabled = false;
-      go.textContent = 'Walk in';
-      const begin = () => {
-        $('#start').classList.remove('on');
-        running = true;
-        canvas.focus();
-        toast('Welcome back to HSN');
-      };
-      go.addEventListener('click', () => {
+      connectMenu();
+      ready(() => {
         begin();
         if (!isTouch) {
           try {
@@ -1250,10 +996,7 @@ function start(data = {}) {
       hot?.snapshot?.(() => ({ pos: [player.pos.x, player.pos.y, player.pos.z], yaw: player.yaw, camYaw: cam.yaw, started: running }));
       frame();
     })
-    .catch((err) => {
-      console.error(err);
-      $('#loadmsg').textContent = 'Something went wrong while building the school: ' + err.message;
-    });
+    .catch((err) => powerOut('load', err));
 }
 hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 
@@ -1269,6 +1012,9 @@ window.__game = {
   setDestination: (label, lv) => setDestination(info.rooms.find((r) => r.label === label && (lv === undefined || r.level === lv))),
   get navPath() { return navPath; },
   routeToRoom: (rm) => { setDestination(rm); const p = navPath; clearNav(); return p; },
+  get lights() { return lights; },
+  get here() { return here; },
+  flip,
   keys,
   sat,
   sunDir,

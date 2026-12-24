@@ -34,5 +34,8 @@ export function makeMaterials(T) {
   };
   for (const k of ['glass', 'extGlass', 'intGlass']) M[k].userData.noShadow = true;
   M.light.userData.noShadow = true;
+  // door frames and trim share a plane with the wall they sit in: let the trim win
+  Object.assign(M.satin, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  M.asphalt.userData.snow = 0.6; // plowed, more or less
   return M;
 }
