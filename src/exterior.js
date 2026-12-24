@@ -771,6 +771,7 @@ export async function loadTrees(scene, ext, base = 'assets/trees/') {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.6 });
+  mat.userData.snow = 0.42; // the sprites' normals all point up: dust the trees, don't bury them
   const rows = meta.rows;
   const cross = (row) => {
     const pos = [], nor = [], uv = [], idx = [];

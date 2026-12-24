@@ -4,129 +4,157 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>HSN 3D</title>
-<meta name="description" content="Walk through West Windsor-Plainsboro High School North in 3D, rebuilt from the original floor plans." />
+<meta name="description" content="A snow day at West Windsor-Plainsboro High School North. School is closed, the door is open, and every room is dark until you walk in." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Graduate&family=Barlow:wght@400;600;700&display=swap" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&display=swap" />
 <style>
-  /* Layout: a full-bleed 3D view with HUD pinned to the corners — where-am-I top-left,
-     minimap + tools top-right, route banner bottom-center. One committed look: midnight-navy
-     glass panels in Knights royal blue with silver trim, varsity lettering for names. */
+  /* Lights On: a snow day at dusk. The view is the interface. Everything the app says appears as
+     the room's caption, bottom left, and fades. One menu, one font, one warm color that always
+     means "lit". */
   :root {
-    --bg: #0a0e18;
-    --panel: rgba(10, 16, 32, 0.82);
-    --panel-strong: rgba(10, 16, 32, 0.95);
-    --ink: #eef2f8;
-    --muted: #aab5c6;
-    --brand: #1f45a8;
-    --brand-hi: #2d5bd0;
-    --accent: #d5dde8;
-    --brand-lite: #8fb0ff;
-    --line: rgba(197, 208, 222, 0.34);
-    --route: #ff4d6d;
-    --keycap: rgba(255, 255, 255, 0.12);
-    --scrim: rgba(3, 6, 14, 0.6);
-    --shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
-    --display: "Graduate", "Rockwell", Georgia, serif;
-    --ui: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --ink: #1a1f3d;
+    --snow: #eef1fc;
+    --dim: #c9d0ee;
+    --lit: #ffd27a;
+    --amber: #ffb545;
+    --night: rgba(26, 31, 61, 0.82);
+    --line: rgba(238, 241, 252, 0.3);
+    --dusk: linear-gradient(#465696, #7e8ac4 46%, #d6b0c4 78%, #faceb2);
+    --face: "Marcellus", "Optima", Georgia, serif;
+    --s1: 6px; --s2: 12px; --s3: 20px; --s4: 32px;
     --safe-t: env(safe-area-inset-top, 0px);
     --safe-b: env(safe-area-inset-bottom, 0px);
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  .btn .ico { display: none; font-size: 17px; line-height: 1; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
-  body { background: var(--bg); color: var(--ink); font: 15px/1.4 var(--ui); -webkit-user-select: none; user-select: none; touch-action: none; }
+  body { background: #465696; color: var(--snow); font: 17px/1.4 var(--face); -webkit-user-select: none; user-select: none; touch-action: none; }
+  button, input { font: inherit; color: inherit; }
+  h1, h2 { font-weight: 400; margin: 0; text-wrap: balance; }
   canvas#view { position: fixed; inset: 0; display: block; width: 100%; height: 100%; outline: none; }
   .hud { position: fixed; pointer-events: none; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-  kbd { font: 700 11px var(--mono); background: var(--keycap); border-radius: 5px; padding: 1px 6px; color: var(--accent); white-space: nowrap; }
+  kbd { font: inherit; font-size: 0.8em; border: 1px solid currentColor; border-radius: 5px; padding: 0 6px; margin-left: 8px; opacity: 0.75; white-space: nowrap; }
+  .btn { pointer-events: auto; cursor: pointer; min-height: 44px; border: 1px solid var(--line); background: var(--night); color: var(--snow); border-radius: 999px; padding: 8px 18px; }
+  .btn:hover { border-color: var(--snow); }
+  .btn.primary { background: var(--lit); border-color: var(--lit); color: var(--ink); }
+  .btn.primary:hover { background: #ffe0a0; }
+  :is(button, input):focus-visible { outline: 2px solid var(--lit); outline-offset: 3px; }
+  .name { font-size: clamp(26px, 3.4vw, 40px); line-height: 1.1; text-wrap: balance; }
+  .line { font-size: 18px; margin-top: var(--s1); color: var(--dim); text-wrap: pretty; }
+  .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: var(--s2); }
 
-  #loc { top: calc(14px + var(--safe-t)); left: 14px; padding: 10px 14px; min-width: 200px; max-width: min(380px, 60vw); }
-  #loc .where { font: 400 18px/1.15 var(--display); letter-spacing: 0.3px; text-wrap: balance; }
-  #loc .sub { font-size: 13px; color: var(--muted); margin-top: 5px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  #loc .pill { background: var(--brand); color: var(--accent); border-radius: 999px; padding: 1px 9px; font-weight: 700; font-size: 12px; letter-spacing: 0.4px; text-transform: uppercase; }
-  #loc .count { font-variant-numeric: tabular-nums; }
+  /* what the app says */
+  #cap { left: 0; bottom: 0; z-index: 5; min-width: min(760px, 100vw); max-width: 100vw; padding: 120px 160px calc(var(--s4) + var(--safe-b)) var(--s4); opacity: 0; visibility: hidden; transition: opacity 0.9s, visibility 0s 0.9s;
+    background: radial-gradient(ellipse 100% 100% at 0% 100%, rgba(18, 22, 48, 0.9), rgba(18, 22, 48, 0.72) 45%, transparent); }
+  #cap.on { opacity: 1; visibility: visible; transition: opacity 0.35s; }
+  #cap > * { max-width: 560px; }
+  #cap .line { color: var(--snow); }
+  /* where the lights lead, only while they lead somewhere */
+  #way { right: var(--s3); bottom: calc(var(--s3) + var(--safe-b)); display: flex; align-items: center; gap: var(--s2); padding: 4px 4px 4px 18px; background: var(--night); border-radius: 999px; pointer-events: auto; }
+  #way span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 10px 2px var(--amber); margin-right: 10px; }
+  #way .btn { background: none; border-color: transparent; }
 
-  #mini { top: calc(12px + var(--safe-t)); right: 12px; width: 176px; height: 176px; border-radius: 50%; box-shadow: var(--shadow); }
-  #tools { top: calc(198px + var(--safe-t)); right: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
-  .btn { pointer-events: auto; cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 10px; padding: 7px 11px; font: 600 14px var(--ui); display: inline-flex; align-items: center; gap: 8px; box-shadow: var(--shadow); }
-  .btn:hover { background: var(--panel-strong); border-color: var(--accent); }
-  .btn:focus-visible, .item:focus-visible, .seg button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .btn.primary { background: var(--brand); border-color: var(--accent); }
-  .btn.primary:hover { background: var(--brand-hi); }
-  .btn:disabled { opacity: 0.6; cursor: progress; }
+  /* the menu: the same four pages in the same corner, in the view and over it */
+  #tools { z-index: 6; top: calc(var(--s3) + var(--safe-t)); right: var(--s3); display: flex; gap: 8px; opacity: 0; visibility: hidden; transition: opacity 0.6s, visibility 0s 0.6s; }
+  .walking.awake #tools, .walking #tools:focus-within { opacity: 1; visibility: visible; transition: opacity 0.25s; }
+  #crosshair { left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--snow); opacity: 0.8; }
+  #help { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: var(--s3) var(--s4); background: var(--night); border-radius: 18px; z-index: 5; }
+  .keys { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; align-items: baseline; }
+  .keys kbd { margin: 0; justify-self: start; }
+  #fps { left: 16px; top: calc(16px + var(--safe-t)); font-size: 13px; }
 
-  #navbar { left: 50%; transform: translateX(-50%); bottom: calc(18px + var(--safe-b)); padding: 9px 10px 9px 16px; align-items: center; gap: 14px; pointer-events: auto; max-width: calc(100vw - 32px); display: flex; }
-  #navbar .t { font-weight: 700; }
-  #navbar .t b { color: var(--route); }
-  #navbar .d { font-size: 13px; color: var(--muted); }
-  #toast { left: 50%; top: 18%; transform: translateX(-50%); padding: 12px 18px; font: 400 18px var(--display); opacity: 0; transition: opacity 0.35s; text-align: center; max-width: calc(100vw - 32px); }
-  #toast.on { opacity: 1; }
-  #crosshair { left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--ink); opacity: 0.8; }
-  #help { left: 14px; bottom: calc(14px + var(--safe-b)); padding: 10px 14px; font-size: 13px; line-height: 1.7; color: var(--muted); }
-  #help b { color: var(--accent); font-weight: 700; }
-  #fps { left: 16px; top: calc(96px + var(--safe-t)); font: 11px var(--mono); color: var(--muted); }
+  #book { position: fixed; inset: 0; z-index: 10; display: none; flex-direction: column; background: linear-gradient(#263062, #525c96 60%, #9680aa); padding: calc(var(--s3) + var(--safe-t)) var(--s3) calc(var(--s3) + var(--safe-b)); gap: var(--s3); }
+  #book.on { display: flex; }
+  #book nav { display: flex; gap: 8px; justify-content: flex-end; }
+  #book nav .btn { background: none; }
+  #book nav [aria-current="page"] { background: var(--snow); color: var(--ink); border-color: var(--snow); }
+  #book section { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s2); }
+  #book section:not(#p-map) { width: min(900px, 100%); margin: 0 0 0 auto; overflow: auto; }
+  #book.on ~ #cap { z-index: 30; min-width: 0; padding-right: 40px; background: none; }
+  #book.on ~ #cap > * { max-width: 300px; }
+  #book.on ~ #cap .name { font-size: 28px; }
+  #p-map { position: relative; }
+  #bigmap { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; cursor: grab; border-radius: 14px; }
+  #mapfoot { display: flex; gap: var(--s3); align-items: flex-end; justify-content: space-between; flex-wrap: wrap; min-height: 92px; }
+  #mapnote { display: flex; gap: var(--s2) var(--s4); align-items: flex-end; flex-wrap: wrap; }
+  #mapnote .name { font-size: 28px; }
+  #mapnote .acts { margin: 0; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; padding: 8px 16px; min-height: 44px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--snow); color: var(--ink); }
+  input[type="search"] { width: 100%; padding: 12px 4px; border: 0; border-bottom: 2px solid var(--dim); background: none; font-size: 28px; outline: none; border-radius: 0; -webkit-appearance: none; appearance: none; }
+  input[type="search"]:focus { border-color: var(--lit); }
+  input::placeholder { color: var(--dim); opacity: 0.8; }
+  .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .item { text-align: left; border: 0; border-radius: 10px; padding: 12px 14px; background: rgba(238, 241, 252, 0.13); cursor: pointer; font-size: 18px; min-width: 0; }
+  .item:hover { background: rgba(238, 241, 252, 0.24); }
+  .item small { display: block; color: var(--dim); font-size: 15px; margin-top: 2px; }
+  .item.lit { background: var(--lit); color: var(--ink); }
+  .item.lit small { color: #5b4213; }
+  .item.lit:hover { background: #ffe0a0; }
+  h2 { font-size: 30px; }
+  .set { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: var(--s2); margin-top: var(--s1); }
+  .set p { margin: 2px 0 0; color: var(--dim); }
+  .swatches { display: grid; grid-template-columns: 90px 1fr; gap: 10px 12px; align-items: center; }
+  .sw { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .sw button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(238, 241, 252, 0.35); cursor: pointer; }
+  .sw button[aria-pressed="true"] { border-color: var(--lit); box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--lit); }
+  .sw input[type="color"] { width: 40px; height: 34px; border: 0; background: none; padding: 0; cursor: pointer; }
 
-  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: var(--scrim); z-index: 10; padding: calc(16px + var(--safe-t)) 16px calc(16px + var(--safe-b)); }
-  .overlay.on { display: flex; }
-  .sheet { width: min(1000px, 100%); max-height: 100%; overflow: auto; padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 10px; }
-  .sheet h2 { margin: 0; font: 400 22px var(--display); letter-spacing: 0.3px; }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .spacer { flex: 1; }
-  .muted { color: var(--muted); font-size: 14px; }
-  #bigmap { width: 100%; height: auto; max-width: 100%; border-radius: 10px; border: 1px solid var(--line); cursor: crosshair; display: block; touch-action: pan-x pan-y; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; pointer-events: auto; }
-  .seg button { border: 0; background: transparent; color: var(--ink); padding: 7px 12px; font: 600 14px var(--ui); cursor: pointer; }
-  .seg button.on { background: var(--brand); color: var(--accent); }
-  input[type="search"] { width: 100%; padding: 11px 13px; border-radius: 10px; border: 1px solid var(--line); background: var(--keycap); color: var(--ink); font: 16px var(--ui); outline: none; }
-  .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
-  .item { text-align: left; border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; background: transparent; color: var(--ink); cursor: pointer; font: 600 15px var(--ui); min-width: 0; }
-  .item:hover { border-color: var(--accent); background: var(--keycap); }
-  .item small { display: block; color: var(--muted); font-weight: 400; font-size: 12.5px; margin-top: 2px; }
-  .item.visited small::after { content: " · visited"; color: var(--accent); }
-
-  #start { background: radial-gradient(ellipse at 30% 20%, rgba(31, 69, 168, 0.5), var(--scrim) 70%); }
-  #start .card { width: min(580px, 100%); padding: 26px 26px 22px; display: flex; flex-direction: column; gap: 14px; }
-  #start .eyebrow { font: 700 12px var(--ui); letter-spacing: 3px; color: var(--accent); text-transform: uppercase; }
-  #start h1 { margin: 0; font: 400 clamp(26px, 5.2vw, 36px)/1.08 var(--display); color: var(--ink); text-wrap: balance; }
-  #start h1 span { color: var(--brand-lite); }
-  #start .lede { color: var(--muted); font-size: 16px; max-width: 46ch; }
-  #start .keys { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 15px; }
-  #start .actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  #start .go { font-size: 17px; padding: 11px 24px; }
-  #loadbar { flex: 1; min-width: 140px; height: 6px; background: var(--keycap); border-radius: 99px; overflow: hidden; }
-  #loadbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
-  #loadmsg { font-size: 13px; color: var(--muted); min-height: 18px; }
-
-  .swatches { display: grid; grid-template-columns: 96px 1fr; gap: 10px 12px; align-items: center; }
-  .sw { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  .sw button { width: 28px; height: 28px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; }
-  .sw button.on { border-color: var(--accent); }
-  .sw input[type="color"] { width: 34px; height: 28px; border: 0; background: none; padding: 0; cursor: pointer; }
-  label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 14px; }
+  #start { position: fixed; inset: 0; z-index: 8; overflow: auto; background: var(--dusk); display: grid; grid-template-rows: auto 1fr auto; padding: calc(var(--s4) + var(--safe-t)) var(--s4) calc(var(--s4) + var(--safe-b)); gap: var(--s3); opacity: 0; visibility: hidden; transition: opacity 1.4s, visibility 0s 1.4s; }
+  #start.on { opacity: 1; visibility: visible; transition: none; }
+  #start h1 { font-size: clamp(34px, 5.4vw, 64px); line-height: 1.05; }
+  #start .lede { font-size: 19px; margin: var(--s1) 0 0; max-width: 46ch; }
+  #lantern { width: 100%; height: 100%; min-height: 0; display: block; }
+  #startfoot { display: flex; gap: var(--s3) var(--s4); align-items: flex-end; justify-content: space-between; flex-wrap: wrap; color: var(--ink); }
+  #startnote { min-height: 128px; }
+  #startfoot .line { color: var(--ink); max-width: 44ch; }
+  #startfoot .btn:not(.primary) { background: none; color: var(--ink); border-color: var(--ink); }
+  #startfoot .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--lit); }
+  #startfoot .keys { font-size: 16px; }
+  #loadbar { width: 220px; height: 3px; background: rgba(26, 31, 61, 0.25); margin-top: var(--s2); }
+  #loadbar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width 0.2s; }
 
   #touch { position: fixed; inset: 0; pointer-events: none; display: none; }
-  #touch.on { display: block; }
-  #joy { position: fixed; left: 22px; bottom: calc(26px + var(--safe-b)); width: 128px; height: 128px; border-radius: 50%; background: var(--scrim); border: 2px solid var(--line); pointer-events: auto; touch-action: none; }
-  #joy i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: var(--accent); opacity: 0.85; }
-  #tbtns { position: fixed; right: 18px; bottom: calc(26px + var(--safe-b)); display: flex; gap: 12px; pointer-events: auto; }
-  #tbtns button { width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--line); background: var(--scrim); color: var(--ink); font: 700 13px var(--ui); touch-action: none; }
-  #tbtns button.on { background: var(--accent); color: var(--bg); }
+  .walking #touch.on { display: block; }
+  #joy { position: fixed; left: 22px; bottom: calc(26px + var(--safe-b)); width: 128px; height: 128px; border-radius: 50%; border: 2px solid var(--snow); opacity: 0.4; pointer-events: auto; touch-action: none; }
+  #joy i { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px; border-radius: 50%; background: var(--snow); }
+  #tbtns { position: fixed; right: 18px; bottom: calc(26px + var(--safe-b)); display: flex; gap: 12px; pointer-events: auto; opacity: 0.6; }
+  #tbtns button { width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--snow); background: rgba(26, 31, 61, 0.4); touch-action: none; }
+  #tbtns button[aria-pressed="true"] { background: var(--lit); color: var(--ink); border-color: var(--lit); }
+  /* thumbs own the bottom of a touch screen, so captions move to the top */
+  .touch #cap { bottom: auto; top: 0; width: 100%; padding: calc(84px + var(--safe-t)) var(--s3) 70px; background: linear-gradient(rgba(18, 22, 48, 0.85) 40%, transparent); }
+  .touch #book.on ~ #cap > * { max-width: none; }
+  .touch #book.on ~ #cap { top: auto; bottom: 0; padding: 70px var(--s3) calc(var(--s3) + var(--safe-b)); background: linear-gradient(transparent, rgba(18, 22, 48, 0.92) 40%); }
+  .touch #way { bottom: calc(180px + var(--safe-b)); }
 
   @media (max-width: 700px) {
-    #mini { width: 128px; height: 128px; }
-    #tools { top: calc(150px + var(--safe-t)); }
-    #tools .btn .lbl, #tools .btn kbd { display: none; }
-    #tools .btn .ico { display: inline; }
-    #help { display: none; }
-    #loc { max-width: calc(100vw - 172px); padding: 8px 11px; min-width: 0; }
-    #loc .where { font-size: 15px; }
-    #navbar { bottom: calc(170px + var(--safe-b)); }
+    #tools, #book nav { left: 0; right: 0; justify-content: center; gap: 4px; }
+    #tools { top: calc(var(--s2) + var(--safe-t)); padding: 0 8px; }
+    #tools .btn, #book nav .btn { padding: 8px 12px; }
+    #tools kbd, #book nav kbd { display: none; }
+    #book { padding-left: var(--s2); padding-right: var(--s2); padding-top: calc(var(--s2) + var(--safe-t)); gap: var(--s2); }
+    #mapfloor { width: 100%; }
+    #mapfloor button { flex: 1; }
+    #mapnote .name { font-size: 24px; }
+    #start { padding-left: var(--s3); padding-right: var(--s3); }
+    #startfoot { display: block; }
+    #startfoot .keys { display: none; }
+    #cap { max-width: 100vw; padding-right: var(--s3); }
   }
-  @media (prefers-reduced-motion: reduce) { #toast, #loadbar i { transition: none; } }
+  @media (max-height: 480px) {
+    #start .lede, #startfoot .keys { display: none; }
+    #startnote { min-height: 0; }
+    #start { padding-top: var(--s3); padding-bottom: var(--s3); gap: var(--s1); }
+    #start h1 { font-size: 28px; }
+    .touch #cap { padding-top: calc(66px + var(--safe-t)); }
+    #mapfoot { min-height: 0; flex-wrap: nowrap; }
+    #mapfloor { width: auto; }
+    #mapnote .line { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { #cap, #cap.on, #start, #tools, #loadbar i { transition: none; } }
 </style>
 <script type="importmap">
 { "imports": {
@@ -138,83 +166,88 @@
 <body>
 <canvas id="view" tabindex="0" aria-label="3D view of the school"></canvas>
 
-<div id="loc" class="hud panel"><div class="where">Loading…</div><div class="sub"></div></div>
-<canvas id="mini" class="hud" width="352" height="352" aria-label="Minimap"></canvas>
-<div id="tools" class="hud">
-  <button class="btn" data-act="map" title="Campus map (M)"><span class="lbl">Map</span> <kbd>M</kbd><span class="ico">⌖</span></button>
-  <button class="btn" data-act="find" title="Find a room (F)"><span class="lbl">Find a room</span> <kbd>F</kbd><span class="ico">⌕</span></button>
-  <button class="btn" data-act="tp" title="Quick travel (T)"><span class="lbl">Quick travel</span> <kbd>T</kbd><span class="ico">⇢</span></button>
-  <button class="btn" data-act="view" title="Switch camera (V)"><span class="lbl">Camera</span> <kbd>V</kbd><span class="ico">◎</span></button>
-  <button class="btn" data-act="char" title="Your character (C)"><span class="lbl">Character</span> <kbd>C</kbd><span class="ico">☺</span></button>
+<div id="tools" class="hud" role="group" aria-label="Menu">
+  <button class="btn" data-act="map">Map <kbd>M</kbd></button>
+  <button class="btn" data-act="find">Find <kbd>F</kbd></button>
+  <button class="btn" data-act="places">Places <kbd>T</kbd></button>
+  <button class="btn" data-act="you">You <kbd>C</kbd></button>
+  <button class="btn" data-act="view">Camera <kbd>V</kbd></button>
 </div>
-<div id="navbar" class="hud panel" hidden><div><div class="t"></div><div class="d"></div></div><button class="btn" id="navcancel">Stop</button></div>
-<div id="toast" class="hud panel"></div>
+<div id="way" class="hud" hidden><span></span><button class="btn" id="stopway">Stop <kbd>X</kbd></button></div>
 <div id="crosshair" class="hud" hidden></div>
-<div id="help" class="hud panel">
-  <b>WASD</b> walk · <b>Shift</b> run · <b>Space</b> jump<br />
-  <b>Mouse</b> look (click the view) · <b>Wheel</b> zoom<br />
-  <b>M</b> map · <b>F</b> find a room · <b>T</b> travel · <b>H</b> hide this
+<div id="help" class="hud keys" hidden>
+  <kbd>W A S D</kbd><span>Walk (arrow keys work too)</span>
+  <kbd>Shift</kbd><span>Run</span>
+  <kbd>Space</kbd><span>Jump</span>
+  <kbd>Mouse</kbd><span>Look around. Click the view to hold the mouse, Esc to let go</span>
+  <kbd>Wheel</kbd><span>Move the camera in and out</span>
+  <kbd>V</kbd><span>Your own eyes, or just behind you</span>
+  <kbd>L</kbd><span>The light switch of the room you’re in</span>
+  <kbd>M F T C</kbd><span>Map, find a room, places, you</span>
+  <kbd>Z</kbd><span>Undo, or go back</span>
+  <kbd>X</kbd><span>Stop following the lights</span>
+  <kbd>H</kbd><span>Hide this</span>
 </div>
-<div id="fps" class="hud"></div>
+<div id="fps" class="hud" hidden></div>
 
-<div id="start" class="overlay on">
-  <div class="card panel">
-    <div class="eyebrow">HSN 3D · Home of the Northern Knights · Est. 1997</div>
-    <h1>West Windsor-Plainsboro <span>High School North</span></h1>
-    <div class="lede">Walk the halls again. Every room from the first- and second-floor plans, from A100 to 229, plus the theatre, the pool and the gyms, on a campus traced from the satellite view: stadium, tennis courts, practice fields and all.</div>
+<div id="start" class="on">
+  <header>
+    <h1>High School North, on a snow day</h1>
+    <p class="lede">Every hallway and room of West Windsor-Plainsboro High School North in 3D, from A100 to 229. School’s closed. Walk in and turn on the lights.</p>
+  </header>
+  <canvas id="lantern" role="img" aria-label="Model of the school. The rooms you’ve lit are glowing."></canvas>
+  <div id="startfoot">
+    <div>
+      <div id="startnote" aria-live="polite"><div class="name">Finding the keys</div><div class="line">This takes a few seconds.</div></div>
+      <div id="loadbar"><i></i></div>
+    </div>
     <div class="keys">
-      <kbd>W A S D</kbd><span>Walk (arrow keys work too)</span>
-      <kbd>Shift</kbd><span>Run</span>
-      <kbd>Space</kbd><span>Jump</span>
-      <kbd>Mouse</kbd><span>Look around (click the view to capture the mouse)</span>
-      <kbd>M · F · T</kbd><span>Map, find a room, quick travel</span>
-      <kbd>V</kbd><span>Switch between first and third person</span>
+      <kbd>W A S D</kbd><span>Walk</span>
+      <kbd>Mouse</kbd><span>Look around</span>
+      <kbd>M</kbd><span>Map, and everything else</span>
+      <kbd>H</kbd><span>All the keys</span>
     </div>
-    <div class="actions"><button class="btn primary go" id="go" disabled>Loading…</button><div id="loadbar"><i></i></div></div>
-    <div id="loadmsg"></div>
   </div>
 </div>
+<noscript><p style="position:fixed;inset:auto 0 0;z-index:9;margin:0;padding:20px;background:#1a1f3d;color:#eef1fc">The school needs JavaScript to turn its lights on.</p></noscript>
 
-<div id="mapov" class="overlay">
-  <div class="sheet panel">
-    <div class="row">
-      <h2>Campus map</h2>
-      <div class="spacer"></div>
-      <div class="seg" id="mapfloor"><button data-lv="0" class="on">1st floor</button><button data-lv="1">2nd floor</button></div>
-      <button class="btn" data-close>Close</button>
+<div id="book" role="dialog" aria-label="Menu">
+  <nav>
+    <button class="btn" data-page="map">Map <kbd>M</kbd></button>
+    <button class="btn" data-page="find">Find <kbd>F</kbd></button>
+    <button class="btn" data-page="places">Places <kbd>T</kbd></button>
+    <button class="btn" data-page="you">You <kbd>C</kbd></button>
+    <button class="btn" id="bookclose">Close <kbd>Esc</kbd></button>
+  </nav>
+  <section id="p-map" hidden>
+    <canvas id="bigmap" aria-label="Map of the school. The Find page lists the same rooms."></canvas>
+    <div id="mapfoot">
+      <div id="mapnote" aria-live="polite"></div>
+      <div class="seg" id="mapfloor" role="group" aria-label="Floor"><button data-sheet="0">Downstairs</button><button data-sheet="1">Upstairs</button><button data-sheet="out">Outside</button></div>
     </div>
-    <div class="muted">Click a room for walking directions. Double-click to go there instantly.</div>
-    <canvas id="bigmap"></canvas>
-  </div>
-</div>
-
-<div id="findov" class="overlay">
-  <div class="sheet panel">
-    <div class="row"><h2>Find a room</h2><div class="spacer"></div><button class="btn" data-close>Close</button></div>
-    <div class="muted">Type a room number like 214, A104 or 305, or a place like theatre, pool, gym or office.</div>
-    <input id="findq" type="search" placeholder="Search rooms" autocomplete="off" />
+  </section>
+  <section id="p-find" hidden>
+    <input id="findq" type="search" placeholder="214, A109, pool" aria-label="Find a room" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" />
+    <div id="findnote" aria-live="polite"></div>
     <div class="list" id="findres"></div>
-  </div>
-</div>
-
-<div id="tpov" class="overlay">
-  <div class="sheet panel">
-    <div class="row"><h2>Quick travel</h2><div class="spacer"></div><button class="btn" data-close>Close</button></div>
-    <div class="list" id="tplist"></div>
-  </div>
-</div>
-
-<div id="charov" class="overlay">
-  <div class="sheet panel" style="width:min(520px,100%)">
-    <div class="row"><h2>Your character</h2><div class="spacer"></div><button class="btn" data-close>Done</button></div>
+  </section>
+  <section id="p-places" hidden>
+    <h2>Be somewhere else</h2>
+    <div class="list" id="placelist"></div>
+  </section>
+  <section id="p-you" hidden>
+    <h2>You</h2>
     <div class="swatches" id="charsw"></div>
-    <div class="row"><button class="btn" id="charreset">Reset to blue and silver</button></div>
-    <div class="row"><span class="muted">Graphics</span><div class="spacer"></div><div class="seg" id="optq" role="group" aria-label="Graphics quality"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div></div>
-  </div>
+    <div class="set"><span>School colors</span><button class="btn" id="charreset">Reset to blue and silver</button></div>
+    <div class="set"><div>Graphics<p>Low is for older phones and laptops.</p></div><div class="seg" id="optq" role="group" aria-label="Graphics"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div></div>
+    <div class="set"><div>Your lights<p id="litcount"></p></div><button class="btn" id="lightsout">Turn them all off</button></div>
+  </section>
 </div>
 
-<div id="touch"><div id="joy"><i></i></div><div id="tbtns"><button id="tsprint">RUN</button><button id="tjump">JUMP</button></div></div>
+<div id="cap" class="hud" role="status"></div>
 
-<script type="module" src="./src/main.js"></script>
+<div id="touch"><div id="joy"><i></i></div><div id="tbtns"><button id="tsprint" aria-pressed="false">Run</button><button id="tjump">Jump</button></div></div>
+
+<script type="module" src="./src/start.js"></script>
 </body>
 </html>

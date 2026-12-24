@@ -10,8 +10,8 @@
 
 // 0.18 m/unit matches the satellite footprint (whole building ≈ 225 × 180 m; academic wing ≈ 98 × 83 m).
 export const S = 0.18; // meters per plan unit
-const OX = 180;
-const OY = 200;
+export const OX = 180;
+export const OY = 200;
 
 // Inside walls are concrete block laid in 7 in (17.78 cm) courses. Classrooms and hallways are
 // 23 courses floor to ceiling (4.09 m), as counted at the school; heights below are whole courses

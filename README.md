@@ -1,6 +1,10 @@
 # HSN 3D
 
-A walkable 3D model of **West Windsor-Plainsboro High School North**, 90 Grovers Mill Road, Plainsboro, NJ, rebuilt from the school's printed first- and second-floor plans and laid out on the campus as it appears in satellite imagery. Walk in through the front entrance, wander the A-wing, climb the stairwells to the 200s, stand on the theatre stage, swim laps in the pool, shoot around in the gym, or head out to the stadium, tennis courts and practice fields.
+It's a snow day at **West Windsor-Plainsboro High School North**, 90 Grovers Mill Road, Plainsboro, NJ. School is closed and the door is open. Every room is dark until you walk in, then its light comes on and stays on. There are 108 of them.
+
+![The A-wing from outside at dusk, with the rooms you've been in glowing](docs/lights-on/outside.jpg)
+
+The building is a walkable 3D model rebuilt from the school's printed first- and second-floor plans and laid out on the campus as it appears in satellite imagery. Wander the A-wing, climb the stairwells to the 200s, stand on the theatre stage, swim laps in the pool, shoot around in the gym, or head out to the stadium, tennis courts and practice fields.
 
 **Play it:** https://just-rice.github.io/hsn-3d/
 
@@ -10,22 +14,34 @@ It runs in the browser with [three.js](https://threejs.org/). There is no build 
 
 | Keyboard / mouse | Touch |
 | --- | --- |
-| **W A S D** or arrows: walk | Left pad: walk |
-| **Shift**: run | **RUN** button |
-| **Space**: jump | **JUMP** button |
+| **W A S D** or arrows: walk | Left ring: walk |
+| **Shift**: run | **Run** button |
+| **Space**: jump | **Jump** button |
 | **Mouse**: look (click the view to capture the mouse, or drag) | Drag anywhere: look |
-| **Wheel**: zoom the camera | |
-| **M** map · **F** find a room · **T** quick travel · **V** first/third person · **C** character · **H** hide help | Buttons under the minimap |
+| **Wheel**: move the camera in and out | |
+| **M** map · **F** find · **T** places · **C** you · **V** camera | Tap the view for the menu |
+| **L**: the light switch of the room you're in | |
+| **Z**: undo, or go back · **X**: stop following a route · **H**: every key | Buttons in the caption |
 
-- **Find a room** (F): type `214`, `A104`, `305`, `pool`, `library`… and follow the red dots. Routes go through the real hallways and take the stairs when the room is on the other floor.
-- **Campus map** (M): switch between floors, click a room for directions, double-click to jump there (or double-click anywhere outside).
-- **Quick travel** (T): Main Hall, Main Office, Media Center, courtyard, theatre stage, pool deck, gyms, the 2nd floor, the stadium, tennis courts, practice fields, bus loop and parking.
-- **Character** (C): pick your shirt, pants, hair, skin, shoes and backpack colors. Choices are saved in your browser.
-- The HUD counts how many of the numbered rooms you have visited.
+- **Lights.** Walk into a dark room and its light comes on for good (it's saved in your browser). Hallway lights wake just ahead of you and fade behind you. Finish a wing and you can step outside to see it glow.
+- **Map** (M): the school as a lantern, glowing where you've been, with either floor on top. Pick a room, then *Light the way* or *Go there now*. *Outside* is the whole campus, north up. Scroll or pinch to zoom, drag to pan, double-click to jump.
+- **Find** (F): type `214`, `A104`, `pool`, `library`… and follow the lights. Routes go through the real hallways and take the stairs when the room is on the other floor. If no door has that number, it offers the closest one that exists.
+- **Places** (T): Main Hall, Media Center, courtyard, theatre stage, pool deck, gyms, the 2nd floor, the stadium, tennis courts, practice fields, bus loop and parking.
+- **You** (C): shirt, pants, hair, skin, shoes and backpack colors, graphics quality, and a switch that turns every light off.
+- **Nothing is final.** Jumps, resets and light switches all offer the way back in the caption (Z).
 - **Balls**: basketballs in both gyms, soccer balls on the practice fields and at the front walk, a football on the 50-yard line and a beach ball in the pool. Walk or run into them to kick them.
 - **Swimming**: walk off the pool deck to swim. Space kicks you up, which also gets you back out at the wall.
-- **Graphics** (in the Character panel): *High* has soft sun shadows, ambient occlusion, bloom on the lights, 4× MSAA and point lights that follow you indoors. *Medium* drops the ambient occlusion and uses fewer lights. *Low* has no shadows or post-processing, for older phones and laptops.
-- **Map** (M): north is up. Drag to pan, scroll or pinch to zoom out to the whole campus.
+- **Graphics**: *High* has soft shadows, ambient occlusion, bloom on the lights, 4× MSAA and point lights that follow you indoors. *Medium* drops the ambient occlusion and uses fewer lights. *Low* has no shadows or post-processing and keeps dark rooms a little brighter, for older phones and laptops.
+- **If the 3D view can't load** (offline, a blocked CDN, no WebGL), the page says so and the map and search still work.
+
+## Design rules
+
+- The view is the interface. Nothing stays on screen except the distance left while you follow a route.
+- Everything the app says is a caption in one place (`say` in `src/ui.js`): a name, a line, and at most two actions, the first one also on **Z**. No toasts, no dialogs.
+- Amber means lit. Don't use it for anything else.
+- One font (Marcellus). Text is ink `#1a1f3d` on light and snow `#eef1fc` on dark.
+- The menu is always Map, Find, Places, You, in that order, in the same corner.
+- Anything that moves you or throws something away needs an undo in its caption.
 
 ## Run it locally
 
@@ -69,11 +85,13 @@ Every room is transcribed in [`src/layout.js`](src/layout.js) as rectangles in "
 - The practice fields to the north: soccer, field hockey, the softball and baseball diamonds and a lined practice field.
 - The woods and creek to the north-east, the tree line along the west edge, and Community Middle School across Grovers Mill Road.
 
-**Graphics.** Materials are physically based (`src/materials.js`) with procedural color and normal maps (`src/textures.js`). The sky is a physical sky model that also lights the scene through image-based lighting outdoors; indoors a neutral room environment takes over. The sun casts soft shadows; indoors the shadow map covers the whole building so rooms far down a hallway are still shaded by the roof. The post-processing chain is ambient occlusion (GTAO), bloom, a light vignette and ACES tone mapping.
+**Graphics.** Materials are physically based (`src/materials.js`) with procedural color and normal maps (`src/textures.js`). What's left of the daylight casts soft shadows; indoors the shadow map covers the whole building so rooms far down a hallway are still shaded by the roof. The post-processing chain is ambient occlusion (GTAO), bloom, a light vignette and ACES tone mapping.
+
+**Lights.** The baked lightmaps hold the school with every light on. `src/lights.js` decides how much of that you see: every material looks up which room its surface belongs to in a 20 cm grid and is dimmed to moonlight while that room is dark. Because it only scales what is already there, it works at every graphics level and nothing has to be rebaked. The same lookup lights the windows from outside, spills light onto the snow, settles snow on anything that faces up, and keeps the falling snow outdoors.
 
 **Materials.** Inside, the walls are painted cinder block (7 × 14 in units with a pitted face and concave joints). Outside is king-size brick in running bond; the mortar is close to the brick color, so a joint reads as a shallow groove with a thin light edge, as in the photos, and a soldier course runs just below the coping. Ceiling tile, carpet, the gym's maple floor, concrete, asphalt and grass are photo-scanned CC0 textures from [ambientCG](https://ambientcg.com) (see [`assets/textures/CREDITS.md`](assets/textures/CREDITS.md)); they stream in over procedural stand-ins.
 
-**Sky.** A photographed partly cloudy sky ([Poly Haven](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), CC0) is the backdrop and lights the outdoors; the sun direction comes from the photo. Parked cars and trucks are from Kenney's [Car Kit](https://kenney.nl/assets/car-kit) (CC0). Trees are Poly Haven tree models (CC0) rendered into sprites in Blender ([`tools/bake/tree_sprites.py`](tools/bake/tree_sprites.py)) and drawn as crossed billboards, so the woods can hold thousands of them.
+**Sky.** A painted dusk gradient (`src/dusk.js`) is the backdrop and lights the outdoors. The light still comes from the direction of the sun in the photographed sky the lightmaps were baked with ([Poly Haven](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), CC0, in `assets/sky`). Parked cars and trucks are from Kenney's [Car Kit](https://kenney.nl/assets/car-kit) (CC0). Trees are Poly Haven tree models (CC0) rendered into sprites in Blender ([`tools/bake/tree_sprites.py`](tools/bake/tree_sprites.py)) and drawn as crossed billboards, so the woods can hold thousands of them.
 
 **Baked lighting.** The light from all ~1,400 ceiling fixtures, the daylight coming in through the windows and doors, and the sun's bounce light are baked into lightmaps with Blender's Cycles path tracer, so every room and hallway has soft light pools and light bouncing off the walls, not just the area around you. Direct sunlight stays real-time so shadows still move with you. The game uses the lightmaps only if they were baked from exactly the current geometry (it checks a fingerprint); otherwise it falls back to real-time lighting. See [Rebaking the lighting](#rebaking-the-lighting).
 
@@ -84,12 +102,21 @@ Every room is transcribed in [`src/layout.js`](src/layout.js) as rectangles in "
 - Rooms the plans leave unlabeled are named generically (Office, Storage, Restroom), and furniture is mostly a best guess (classroom desks, lab benches, lockers along the hallways). The dining halls have round tables with curved benches, as they did in real life.
 - The facade follows 2026 photos of the entrance and the 300s wing, plus a [2015 photo of the front](https://commons.wikimedia.org/wiki/File:WWPHS_North_front.jpg) (by Mr. Matté, CC BY 3.0): muted red-brown running-bond brick with thin light joints, a soldier course just below a light metal coping, vertical control joints, high ribbon windows with white aluminum frames, and the canopy with its white trim, brick fascia, white metal letters and round white columns. Sides nobody has photographed are assumed to match. The flat roofs, one- and two-story massing and tall gym, theatre and natatorium volumes come from the plans.
 - The site is traced by eye from one satellite image, so positions are good to a few meters. Community Middle School is a simple stand-in block, and cars, buses and trees are placed to look like the photo rather than copied one by one.
-- The map and minimap use true north (the top of the paper plans points west).
+- The Outside map uses true north (the top of the paper plans points west). The lantern is drawn the way the plans are printed, seen from one corner.
 
 ## Project layout
 
 ```
-index.html        page shell, HUD and menus
+index.html        page shell and styles
+src/start.js      first screen, loading, and what happens when the 3D view can't load
+src/ui.js         captions: the one way the app says anything
+src/book.js       the menu: map and search
+src/lantern.js    the school as a lantern, drawn on a 2D canvas from the floor plans
+src/rooms.js      room names, which ones are lit, wings, search
+src/store.js      what the browser remembers
+src/main.js       the 3D view: building, moving, routes, places, character
+src/lights.js     which rooms are lit, and how that reaches every surface
+src/dusk.js       the sky and the falling snow
 src/layout.js     the floor plans as data (edit this to fix a room)
 src/building.js   walls, doors, floors, ceilings, stairs, brick skin, windows, roofs, pool, signs
 src/furniture.js  desks, labs, theatre seats, gyms, cafeteria, library, lockers
